@@ -2,6 +2,7 @@ package com.orion.metadata
 
 import com.orion.scanner.ContentKind
 import org.json.JSONObject
+import java.io.IOException
 
 class TmdbProvider(private val http: ProviderHttp, private val key: String) : MetadataProvider {
     override val provider = Provider.TMDB
@@ -23,15 +24,21 @@ class TmdbProvider(private val http: ProviderHttp, private val key: String) : Me
     }
 
     override suspend fun resolve(query: MetadataQuery, match: MetadataMatch): MetadataMatch {
-        val type = type(query) ?: return match
-        val path = "$type/${match.id}"
+        return download(query, match.id)
+    }
+
+    suspend fun download(query: MetadataQuery, id: String): MetadataMatch {
+        val type = type(query) ?: throw IOException()
+        require(id.matches(Regex("[0-9]{1,12}")))
+        val path = "$type/$id"
         val data = get(query, path, mapOf("append_to_response" to "credits,images,external_ids",
-            "include_image_language" to "${query.language.substringBefore('-')},en,null")) ?: return match
+            "include_image_language" to "${query.language.substringBefore('-')},en,null")) ?: throw IOException()
         val season = if (type == "tv" && query.season != null) get(query, "$path/season/${query.season}") else null
         val episode = if (type == "tv" && query.season != null && query.episode != null)
             get(query, "$path/season/${query.season}/episode/${query.episode}", mapOf("append_to_response" to "credits"))
             else null
-        val result = toMatch(query, type, data) ?: return match
+        val result = toMatch(query, type, data) ?: throw IOException()
+        if (result.id != id) throw IOException()
         val attribution = "https://www.themoviedb.org/$path"
         val credits = data.optJSONObject("credits")
         val images = data.optJSONObject("images")

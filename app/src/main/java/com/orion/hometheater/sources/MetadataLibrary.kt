@@ -48,6 +48,7 @@ internal data class MetadataPreferences(
     val language: String,
     val enabled: Set<Provider>,
     val publicVideoSources: Set<String>,
+    val tmdbRevoked: Boolean = false,
 ) {
     companion object {
         val external = setOf(Provider.TMDB, Provider.TVMAZE, Provider.MUSICBRAINZ, Provider.COVER_ART_ARCHIVE)
@@ -59,7 +60,7 @@ internal data class MetadataPreferences(
                     (0 until array.length()).any { array.optString(it) == provider.name }
                 }, json.optJSONArray("publicVideoSources")?.let { sources ->
                     (0 until sources.length()).map(sources::getString).toSet()
-                }.orEmpty())
+                }.orEmpty(), json.optBoolean("tmdbRevoked"))
         }
     }
 }
@@ -78,38 +79,51 @@ internal data class MetadataSession(
     val expiresAt: Long,
     val fields: Map<String, MetadataField>,
     val images: List<MetadataImage>,
-    val selectedImages: Map<ImageRole, String> = emptyMap(),
 )
 
 internal class MetadataLibrary private constructor(context: Context) {
     val central = CentralStorage.get(context)
     private val keys = MetadataKeyStore(context)
     private val userAgent = "ORION-Home-Theater/1.0 (https://github.com/ValeriySolod/ORION)"
-    private val tmdbHttp = ProviderHttp(150, userAgent)
+    private val tmdbHttp = ProviderHttp(150, userAgent, cacheResponses = false)
     private val tvmaze = TvmazeProvider(ProviderHttp(550, userAgent))
     private val musicbrainz = MusicBrainzProvider(ProviderHttp(1100, userAgent))
     private val coverArchive = CoverArtArchiveProvider(ProviderHttp(1000, userAgent))
     private val sessionState = MutableStateFlow(emptyMap<String, MetadataSession>())
     val sessions = sessionState.asStateFlow()
     private val lock = Mutex()
+    private val maintenanceLock = Mutex()
+    private val cacheClock = MutableStateFlow(System.currentTimeMillis())
+    val now = cacheClock.asStateFlow()
 
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
+            delay(15_000L)
             while (true) {
-                delay(60_000L)
+                maintainTmdb()
+                delay(15 * 60_000L)
+            }
+        }
+        scope.launch {
+            while (true) {
+                delay(15_000L)
                 val now = System.currentTimeMillis()
+                cacheClock.value = now
                 lock.withLock { sessionState.value = sessionState.value.filterValues { it.expiresAt > now } }
             }
         }
     }
 
-    fun fields(entry: MetadataEntry, record: Record?, session: MetadataSession?): Map<String, MetadataField> {
+    fun fields(entry: MetadataEntry, record: Record?, session: MetadataSession?,
+        tmdb: Map<String, MetadataField>): Map<String, MetadataField> {
         val json = MetadataRecords.read(record)
         val external = entry.item.kind !in setOf(ContentKind.PHOTO, ContentKind.PERSONAL_VIDEO)
         return LocalMetadataProvider(entry.item).read().fields +
             (if (external) MetadataRecords.fields(json.optJSONObject("automatic")) else emptyMap()) +
             session?.takeIf { external && it.revision == entry.revision && it.expiresAt > System.currentTimeMillis() }
-                ?.fields.orEmpty() + MetadataRecords.fields(json.optJSONObject("manual"))
+                ?.fields.orEmpty() + (if (external) tmdb else emptyMap()) +
+            MetadataRecords.fields(json.optJSONObject("manual"))
     }
 
     suspend fun setKey(value: String) = withContext(Dispatchers.IO) {
@@ -125,9 +139,18 @@ internal class MetadataLibrary private constructor(context: Context) {
             it.commit(UUID.randomUUID(), listOf(Mutation(MetadataRecords.settings, expected,
                 JSONObject().put("language", preferences.language)
                     .put("enabled", JSONArray(preferences.enabled.map(Provider::name).sorted()))
+                    .put("tmdbRevoked", preferences.tmdbRevoked)
                     .put("publicVideoSources", JSONArray(preferences.publicVideoSources.sorted())).toString()
             ))) == Publication.APPLIED
-        }.also { saved -> if (saved) lock.withLock { sessionState.value = emptyMap() } }
+        }.also { saved ->
+            if (saved) {
+                lock.withLock { sessionState.value = emptyMap() }
+                if (preferences.tmdbRevoked) {
+                    tmdbHttp.clear()
+                    repository.purgeTmdbMaterials(revoked = true)
+                }
+            }
+        }
     }
 
     suspend fun edit(entry: MetadataEntry, record: Record?, changes: Map<String, String>): Boolean =
@@ -190,7 +213,8 @@ internal class MetadataLibrary private constructor(context: Context) {
             require(match in search.matches && search.expiresAt > System.currentTimeMillis())
             val prefsRecord = central.index.value[MetadataRecords.settings]
             val preferences = MetadataPreferences.read(prefsRecord)
-            if (preferences.language != search.query.language || match.provider !in preferences.enabled) return@withContext false
+            if (preferences.language != search.query.language || match.provider !in preferences.enabled ||
+                match.provider == Provider.TMDB && preferences.tmdbRevoked) return@withContext false
             val adapter = (providers(preferences) + coverArchive).firstOrNull { it.provider == match.provider }
                 ?: return@withContext false
             val resolved = adapter.resolve(search.query, match)
@@ -200,61 +224,125 @@ internal class MetadataLibrary private constructor(context: Context) {
             json.put("selected", JSONObject().put("provider", match.provider.name).put("id", match.id)
                 .put("release", match.fields["id.release"]?.value))
             storeMatch(json, enriched)
-            cacheTvmazeImages(repository, json, enriched)
+            if (enriched.provider == Provider.TMDB) {
+                cacheTmdb(repository, json, enriched, search.query.language)
+                json.put("tmdbRevision", entry.revision)
+            } else {
+                json.remove("tmdb")
+                json.remove("tmdbLookup")
+                json.remove("tmdbPending")
+                cacheTvmazeImages(repository, json, enriched)
+            }
             json.remove("ambiguous")
             json.remove("searched")
-            val saved = commit(repository, entry, record, json, prefsRecord?.revision)
+            val saved = commit(repository, entry, record, json, prefsRecord?.revision, requireSettings = true)
             if (saved) remember(entry, search.query.language, enriched)
             saved
         }
 
+
     suspend fun chooseImage(
         entry: MetadataEntry, record: Record?, role: ImageRole, url: String?, localId: String? = null,
-    ): Boolean =
-        withContext(Dispatchers.IO) {
-            val session = sessions.value[entry.key.id]
-            if (url != null && (session == null || session.revision != entry.revision ||
-                    session.expiresAt <= System.currentTimeMillis() || MetadataImage(role, url) !in session.images)
-            ) return@withContext false
-            val json = MetadataRecords.read(record)
-            val choices = json.optJSONObject("imageChoices") ?: JSONObject()
-            if (localId != null) {
-                val artwork = json.optJSONObject("artwork") ?: return@withContext false
-                if (artwork.keys().asSequence().none {
-                        it.substringBefore(':') == role.name && artwork.optString(it) == localId
-                    }) return@withContext false
-            }
-            val repository = if (url == null || url.startsWith("https://static.tvmaze.com/"))
-                central.withRepository { it } else null
-            if (url?.startsWith("https://static.tvmaze.com/") == true) {
-                val bytes = remoteImage(url)?.takeIf(::validImage) ?: return@withContext false
-                val id = requireNotNull(repository).storeArtwork(MetadataRecords.artwork(role), bytes)
-                val cached = json.optJSONObject("providerArtwork") ?: JSONObject()
-                cached.put(role.name, JSONObject().put("asset", id).put("url", url))
-                json.put("providerArtwork", cached)
-            }
-            if (url != null && !url.startsWith("https://static.tvmaze.com/")) return@withContext lock.withLock {
-                val existing = sessionState.value[entry.key.id] ?: return@withLock false
-                if (existing.revision != entry.revision || MetadataImage(role, url) !in existing.images)
-                    return@withLock false
-                sessionState.value += entry.key.id to existing.copy(selectedImages = existing.selectedImages + (role to url))
-                true
-            }
-            choices.put(role.name, url ?: localId?.let { "local:$it" } ?: "local")
-            json.put("imageChoices", choices)
-            val saved = commit(requireNotNull(repository), entry, record, json)
-            if (saved) lock.withLock {
-                val existing = sessionState.value[entry.key.id] ?: return@withLock
-                sessionState.value += entry.key.id to existing.copy(selectedImages = existing.selectedImages - role)
-            }
-            saved
+        rights: String? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val session = sessions.value[entry.key.id]
+        if (url != null && (session == null || session.revision != entry.revision ||
+                session.expiresAt <= System.currentTimeMillis() || MetadataImage(role, url) !in session.images)
+        ) return@withContext false
+        val json = MetadataRecords.read(record)
+        val choices = json.optJSONObject("imageChoices") ?: JSONObject()
+        val settings = central.index.value[MetadataRecords.settings]
+        val prefs = MetadataPreferences.read(settings)
+        val repository = central.withRepository { it }
+        if (localId != null) {
+            val artwork = json.optJSONObject("artwork") ?: return@withContext false
+            if (artwork.keys().asSequence().none {
+                    it.substringBefore(':') == role.name && artwork.optString(it) == localId
+                }) return@withContext false
         }
+        val choice = if (url == null) {
+            localId?.let { "local:$it" } ?: "local"
+        } else {
+            val provider = imageProvider(url) ?: return@withContext false
+            if (provider !in prefs.enabled || provider == Provider.TMDB && prefs.tmdbRevoked) return@withContext false
+            val permission = rights?.trim()
+            if (provider == Provider.COVER_ART_ARCHIVE && (permission == null || permission.length !in 1..1000))
+                return@withContext false
+            val asset = downloadArtwork(repository, role, url, provider, permission) ?: return@withContext false
+            val cached = json.optJSONObject("providerArtwork") ?: JSONObject()
+            cached.put(role.name, asset)
+            json.put("providerArtwork", cached)
+            assetChoice(url)
+        }
+        choices.put(role.name, choice)
+        json.put("imageChoices", choices)
+        commit(repository, entry, record, json, settings?.revision, requireSettings = url != null)
+    }
 
     suspend fun preview(role: ImageRole, local: String?, remote: String?): Bitmap? = withContext(Dispatchers.IO) {
+        val prefs = MetadataPreferences.read(central.index.value[MetadataRecords.settings])
+        if (prefs.tmdbRevoked && (local?.startsWith("tmdb:") == true ||
+                remote?.let(::imageProvider) == Provider.TMDB)) return@withContext null
         val bytes = if (remote != null) remoteImage(remote) else local?.let { id ->
-            central.withRepository { it.readArtwork(MetadataRecords.artwork(role), id) }
+            central.withRepository {
+                if (id.startsWith("tmdb:")) it.readTmdbMaterial(id.removePrefix("tmdb:"))
+                else it.readArtwork(MetadataRecords.artwork(role), id)
+            }
         }
         bytes?.let(::decodePreview)
+    }
+
+    suspend fun tmdbFields(id: String): Map<String, MetadataField> = attempt {
+        central.withRepository { it.readTmdbMaterial(id) }?.let {
+            MetadataRecords.fields(JSONObject(it.toString(Charsets.UTF_8)))
+        }
+    }.orEmpty()
+
+    suspend fun maintainTmdb() = withContext(Dispatchers.IO) {
+        maintenanceLock.withLock {
+            attempt {
+                val repository = central.withRepository { it }
+                val snapshot = repository.snapshot()
+                val settings = snapshot[MetadataRecords.settings]
+                val prefs = MetadataPreferences.read(settings)
+                repository.purgeTmdbMaterials(prefs.tmdbRevoked)
+                val adapter = providers(prefs).filterIsInstance<TmdbProvider>().singleOrNull() ?: return@attempt
+                val time = System.currentTimeMillis()
+                for (entry in MetadataRecords.entries(snapshot)) {
+                    val record = snapshot[entry.metadataKey] ?: continue
+                    val json = MetadataRecords.read(record)
+                    val id = json.optString("tmdbLookup").takeIf { it.matches(Regex("[0-9]{1,12}")) } ?: continue
+                    val assets = json.optJSONObject("providerArtwork")
+                    val imageDue = ImageRole.entries.any { role ->
+                        val asset = assets?.optJSONObject(role.name)?.optString("asset").orEmpty()
+                        val choice = json.optJSONObject("imageChoices")?.optString(role.name).orEmpty()
+                        asset.startsWith("tmdb:") && (choice.isEmpty() || choice.startsWith("tmdb:")) &&
+                            !NasRepository.tmdbUsable(asset.removePrefix("tmdb:"), time, 5)
+                    }
+                    if (NasRepository.tmdbUsable(json.optString("tmdb"), time, 5) &&
+                        !json.optBoolean("tmdbPending") && !imageDue &&
+                        json.optLong("tmdbRevision") == entry.revision && json.optString("tmdbLanguage") == prefs.language
+                    ) continue
+                    val query = MetadataQuery.from(entry.item, prefs.language, title = id) ?: continue
+                    attempt {
+                        val match = adapter.download(query, id)
+                        cacheTmdb(repository, json, match, query.language)
+                        json.put("tmdbRevision", entry.revision)
+                        if (commit(repository, entry, record, json, settings?.revision, requireSettings = true))
+                            remember(entry, query.language, match)
+                    }
+                }
+            }
+            Unit
+        }
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun refreshSource(repository: NasRepository, source: ScanSourceKey, media: MediaSource) {
@@ -295,13 +383,17 @@ internal class MetadataLibrary private constructor(context: Context) {
                         query.ids + (provider.name.lowercase(java.util.Locale.ROOT) to id) +
                             listOfNotNull(release?.let { "release" to it })) else query
                     searchProviders(effective, preferences,
-                        if (provider != null) adapters.filter { it.provider == provider } else adapters,
+                        if (json.has("tmdbLookup")) emptyList()
+                        else if (provider != null) adapters.filter { it.provider == provider } else adapters,
                         identifiersOnly = query.kind != ContentKind.MUSIC && !titleLookup)
                 } else null
                 val resolved = result?.let { autoResolve(it, preferences, adapters) }
                 if (resolved != null) {
                     storeMatch(json, resolved)
-                    cacheTvmazeImages(repository, json, resolved)
+                    if (resolved.provider == Provider.TMDB) {
+                        cacheTmdb(repository, json, resolved, preferences.language)
+                        json.put("tmdbRevision", entry.revision)
+                    } else cacheTvmazeImages(repository, json, resolved)
                     json.remove("ambiguous")
                 } else if (!json.has("selected")) {
                     val localIds = if (query?.kind == ContentKind.FILM || query?.kind == ContentKind.SERIES)
@@ -345,7 +437,7 @@ internal class MetadataLibrary private constructor(context: Context) {
                 if (needsSearch) {
                     val period = when {
                         result?.failed?.isNotEmpty() == true -> 15 * 60_000L
-                        resolved?.provider == Provider.TMDB || resolved?.provider == Provider.COVER_ART_ARCHIVE ||
+                        resolved?.provider == Provider.COVER_ART_ARCHIVE ||
                             resolved?.fields?.containsKey("id.coverArtRelease") == true -> SESSION_MS
                         resolved != null -> 7 * 24 * 60 * 60_000L
                         result != null -> 24 * 60 * 60_000L
@@ -382,7 +474,7 @@ internal class MetadataLibrary private constructor(context: Context) {
     private suspend fun publishUpdates(
         repository: NasRepository, updates: List<MetadataUpdate>, preferences: MetadataPreferences, settingsRevision: Long?,
     ) {
-        val settings = listOfNotNull(settingsRevision?.let { MetadataRecords.settings to it }).toMap()
+        val settings = mapOf(MetadataRecords.settings to settingsRevision)
         val saved = central.writeTo(repository) { repo ->
             val revisions = settings + updates.associate { it.entry.key to it.entry.revision }
             if (repo.commit(UUID.randomUUID(), updates.map { it.mutation }, revisions) == Publication.APPLIED) updates
@@ -423,7 +515,7 @@ internal class MetadataLibrary private constructor(context: Context) {
     }
 
     private fun providers(preferences: MetadataPreferences): List<MetadataProvider> = buildList {
-        if (Provider.TMDB in preferences.enabled) {
+        if (Provider.TMDB in preferences.enabled && !preferences.tmdbRevoked) {
             runCatching { keys.read() }.getOrNull()?.let { add(TmdbProvider(tmdbHttp, it)) }
         }
         if (Provider.TVMAZE in preferences.enabled) add(tvmaze)
@@ -492,6 +584,59 @@ internal class MetadataLibrary private constructor(context: Context) {
         }
     }
 
+
+    private suspend fun cacheTmdb(
+        repository: NasRepository, json: JSONObject, match: MetadataMatch, language: String,
+    ) {
+        val receivedAt = System.currentTimeMillis()
+        val fields = MetadataRecords.encode(match.fields.filterValues { it.provider == Provider.TMDB })
+        val id = repository.storeTmdbMaterial(fields.toString().toByteArray(Charsets.UTF_8), receivedAt)
+        val sameWork = json.optString("tmdbLookup") == match.id
+        val assets = json.optJSONObject("providerArtwork") ?: JSONObject()
+        val choices = json.optJSONObject("imageChoices")
+        var pending = false
+        for (role in listOf(ImageRole.POSTER, ImageRole.BACKDROP)) {
+            val old = assets.optJSONObject(role.name)
+            val choice = choices?.optString(role.name).orEmpty()
+            if (old?.optString("provider") == Provider.TMDB.name && !sameWork) assets.remove(role.name)
+            if (choice.isNotBlank() && !choice.startsWith("tmdb:")) continue
+            val options = match.images.filter { it.role == role }
+            val selected = if (choice.isBlank()) options.firstOrNull()
+                else options.firstOrNull { assetChoice(it.url) == choice }
+            if (selected == null) {
+                if (old?.optString("provider") == Provider.TMDB.name) assets.remove(role.name)
+                continue
+            }
+            val image = downloadArtwork(repository, role, selected.url, Provider.TMDB)
+            if (image == null) pending = true else assets.put(role.name, image)
+        }
+        json.put("tmdb", id).put("tmdbLookup", match.id).put("tmdbLanguage", language)
+            .put("tmdbPending", pending).put("providerArtwork", assets)
+    }
+
+    private suspend fun downloadArtwork(
+        repository: NasRepository, role: ImageRole, url: String, provider: Provider, rights: String? = null,
+    ): JSONObject? {
+        if (imageProvider(url) != provider) return null
+        val bytes = attempt { remoteImage(url) }?.takeIf(::validImage) ?: return null
+        val time = System.currentTimeMillis()
+        val id = if (provider == Provider.TMDB) "tmdb:" + repository.storeTmdbMaterial(bytes, time)
+            else repository.storeArtwork(MetadataRecords.artwork(role), bytes)
+        return JSONObject().put("asset", id).put("provider", provider.name).put("receivedAt", time)
+            .put("choice", assetChoice(url)).put("rights", rights)
+            .apply { if (provider != Provider.TMDB) put("url", url) }
+    }
+
+    private fun imageProvider(address: String): Provider? {
+        val host = URL(address).host
+        return when {
+            host == "image.tmdb.org" -> Provider.TMDB
+            host == "static.tvmaze.com" -> Provider.TVMAZE
+            host in setOf("coverartarchive.org", "archive.org") || host.endsWith(".archive.org") -> Provider.COVER_ART_ARCHIVE
+            else -> null
+        }
+    }
+
     private suspend fun cacheTvmazeImages(repository: NasRepository, json: JSONObject, match: MetadataMatch) {
         if (match.provider != Provider.TVMAZE) return
         val assets = json.optJSONObject("providerArtwork") ?: JSONObject()
@@ -529,15 +674,16 @@ internal class MetadataLibrary private constructor(context: Context) {
         val now = System.currentTimeMillis()
         sessionState.value = (sessionState.value.filterValues { it.expiresAt > now }.entries.toList().takeLast(127)
             .associate { it.toPair() }) + (entry.key.id to MetadataSession(entry.revision, language,
-            now + SESSION_MS, match.fields, match.images))
+            now + SESSION_MS, match.fields.filterValues { it.provider != Provider.TMDB }, match.images))
     }
 
     private suspend fun commit(
         repository: NasRepository, entry: MetadataEntry, record: Record?, json: JSONObject,
-        settingsRevision: Long? = null,
+        settingsRevision: Long? = null, requireSettings: Boolean = false,
     ) = central.writeTo(repository) {
         val required = mapOf(entry.key to entry.revision) +
-            listOfNotNull(settingsRevision?.let { MetadataRecords.settings to it })
+            (if (requireSettings || settingsRevision != null) mapOf(MetadataRecords.settings to settingsRevision)
+                else emptyMap())
         it.commit(UUID.randomUUID(), listOf(Mutation(entry.metadataKey, record?.revision, json.toString())),
             required) == Publication.APPLIED
     }
@@ -556,12 +702,14 @@ internal class MetadataLibrary private constructor(context: Context) {
 
     private fun remoteImage(address: String): ByteArray? {
         var target = URL(address)
+        val origin = imageProvider(address) ?: return null
         repeat(5) {
-            if (!allowedImage(target)) return null
+            if (!allowedImage(target) || imageProvider(target.toString()) != origin) return null
             val connection = target.openConnection() as HttpsURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
+                if (origin == Provider.TMDB) connection.setRequestProperty("Cache-Control", "no-cache")
                 connection.connectTimeout = 6_000
                 connection.readTimeout = 8_000
                 when (connection.responseCode) {
@@ -590,7 +738,7 @@ internal class MetadataLibrary private constructor(context: Context) {
     }
 
     private fun allowedImage(url: URL) = url.protocol == "https" && url.userInfo == null &&
-        (url.host in setOf("image.tmdb.org", "static.tvmaze.com", "coverartarchive.org", "archive.org", "thumb.wikimedia.org") ||
+        (url.host in setOf("image.tmdb.org", "static.tvmaze.com", "coverartarchive.org", "archive.org") ||
             url.host.endsWith(".archive.org"))
 
     private fun validImage(bytes: ByteArray) = bounds(bytes).outMimeType in

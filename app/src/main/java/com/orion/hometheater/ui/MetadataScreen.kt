@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -37,10 +39,14 @@ import com.orion.hometheater.sources.MetadataLibrary
 import com.orion.hometheater.sources.MetadataPreferences
 import com.orion.hometheater.sources.MetadataRecords
 import com.orion.hometheater.sources.MetadataSearch
+import com.orion.hometheater.sources.assetChoice
+import com.orion.hometheater.sources.isArchiveArtwork
 import com.orion.metadata.ImageRole
+import com.orion.metadata.MetadataField
 import com.orion.metadata.Provider
 import com.orion.scanner.ContentKind
 import com.orion.storage.RecordKey
+import com.orion.storage.NasRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +56,9 @@ import kotlinx.coroutines.launch
 internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
     val records by library.central.index.collectAsState()
     val sessions by library.sessions.collectAsState()
+    val storageStatus by library.central.status.collectAsState()
+    val storageConnection by library.central.connection.collectAsState()
+    val now by library.now.collectAsState()
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val entries = remember(records) { MetadataRecords.entries(records).sortedBy { it.item.name.lowercase() } }
@@ -62,12 +71,33 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var showImages by remember { mutableStateOf(false) }
     var confirmPublicSource by remember(selected) { mutableStateOf(false) }
+    var confirmTmdbRevocation by remember(showSettings) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
     var title by remember(selected) { mutableStateOf("") }
     var search by remember(selected) { mutableStateOf<MetadataSearch?>(null) }
     var filter by remember { mutableStateOf("") }
     val entry = entries.firstOrNull { it.key == selected }
+    val record = entry?.let { records[it.metadataKey] }
+    val json = remember(record) { MetadataRecords.read(record) }
+    val cacheTime = maxOf(now, System.currentTimeMillis())
+    val tmdbId = json.optString("tmdb").takeIf { !prefs.tmdbRevoked && NasRepository.tmdbUsable(it, cacheTime) }
+    var tmdbFields by remember(tmdbId, storageConnection) { mutableStateOf(emptyMap<String, MetadataField>()) }
+    LaunchedEffect(tmdbId, storageStatus, storageConnection) { tmdbFields = tmdbId?.let { library.tmdbFields(it) }.orEmpty() }
+    val session = entry?.let { sessions[it.key.id] }?.takeIf {
+        it.revision == entry?.revision && it.expiresAt > now
+    }
+    val fields = entry?.let { library.fields(it, record, session, tmdbFields) }.orEmpty()
+    val options = session?.images.orEmpty().filter {
+        !prefs.tmdbRevoked || !it.url.startsWith("https://image.tmdb.org/")
+    }
+    val originalRecord = remember(search) { record }
+    val originalEntry = remember(search) { entry }
+    val editRecord = remember(editing) { record }
+    val editEntry = remember(editing) { entry }
+    val originalFields = remember(editing) { fields }
+    val editKeys = remember(editing) { entry?.let { editableFields(it, fields.keys) }.orEmpty() }
+    var changes by remember(editing) { mutableStateOf(emptyMap<String, String>()) }
     LaunchedEffect(search) {
         val result = search ?: return@LaunchedEffect
         delay((result.expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
@@ -77,6 +107,7 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
     fun goBack() {
         message = null
         when {
+            confirmTmdbRevocation -> confirmTmdbRevocation = false
             confirmPublicSource -> confirmPublicSource = false
             editing -> editing = false
             showImages -> showImages = false
@@ -130,7 +161,7 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                     showAbout -> {
                         item { Text(stringResource(R.string.metadata_about), style = MaterialTheme.typography.headlineMedium) }
                         item {
-                            MetadataPreview(library, ImageRole.POSTER, null, TMDB_LOGO, "TMDB", 48)
+                            Image(painterResource(R.drawable.tmdb_logo), "TMDB", Modifier.width(64.dp).height(48.dp))
                             Text(stringResource(R.string.metadata_tmdb_notice))
                             Text(stringResource(R.string.metadata_logo_credit))
                             Text(stringResource(R.string.metadata_licenses))
@@ -156,13 +187,30 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                         }
                         items(MetadataPreferences.external.toList()) { provider ->
                             val enabled = provider in prefs.enabled
-                            Button(enabled = !busy, onClick = { operation {
+                            Button(enabled = !busy && (provider != Provider.TMDB || !prefs.tmdbRevoked), onClick = { operation {
                                 val next = if (enabled) prefs.enabled - provider else prefs.enabled + provider
                                 if (library.settings(prefs.copy(enabled = next), settings?.revision))
                                     R.string.metadata_saved else R.string.metadata_conflict
                             } }) {
                                 Text(stringResource(if (enabled) R.string.metadata_disable else R.string.metadata_enable,
                                     provider.label()))
+                            }
+                        }
+                        item {
+                            if (prefs.tmdbRevoked) {
+                                Text(stringResource(R.string.metadata_tmdb_revoked))
+                            } else if (confirmTmdbRevocation) {
+                                Text(stringResource(R.string.metadata_tmdb_revoke_confirm))
+                                Button(enabled = !busy, onClick = { operation {
+                                    confirmTmdbRevocation = false
+                                    val next = prefs.copy(enabled = prefs.enabled - Provider.TMDB, tmdbRevoked = true)
+                                    if (library.settings(next, settings?.revision)) R.string.metadata_saved
+                                    else R.string.metadata_conflict
+                                } }) { Text(stringResource(R.string.metadata_tmdb_revoke)) }
+                            } else {
+                                Button(enabled = !busy, onClick = { confirmTmdbRevocation = true }) {
+                                    Text(stringResource(R.string.metadata_tmdb_revoke))
+                                }
                             }
                         }
                         item {
@@ -181,12 +229,6 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                         }
                     }
                     entry != null -> {
-                        val record = records[entry.metadataKey]
-                        val json = MetadataRecords.read(record)
-                        val session = sessions[entry.key.id]?.takeIf {
-                            it.revision == entry.revision && it.expiresAt > System.currentTimeMillis()
-                        }
-                        val fields = library.fields(entry, record, session)
                         item {
                             Text(fields["title"]?.value?.takeIf(String::isNotBlank) ?: entry.item.name,
                                 style = MaterialTheme.typography.headlineMedium)
@@ -194,20 +236,15 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                         val result = search
                         when {
                             editing -> {
-                                val revision = remember { record }
-                                val editedEntry = remember { entry }
-                                val original = remember { fields }
-                                val editKeys = remember { editableFields(entry, fields.keys) }
-                                var changes by remember { mutableStateOf(emptyMap<String, String>()) }
                                 items(editKeys) { name ->
-                                    val value = changes[name] ?: original[name]?.value.orEmpty()
+                                    val value = changes[name] ?: originalFields[name]?.value.orEmpty()
                                     SourceField(fieldLabel(name), value, !busy) {
                                         changes = changes + (name to it.take(12000))
                                     }
                                 }
                                 item {
                                     Button(enabled = changes.isNotEmpty() && !busy, onClick = { operation {
-                                        if (library.edit(editedEntry, revision, changes)) {
+                                        if (library.edit(editEntry ?: entry, editRecord, changes)) {
                                             editing = false
                                             R.string.metadata_saved
                                         } else R.string.metadata_conflict
@@ -222,10 +259,18 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                                         assets.keys().asSequence().filter { it.substringBefore(':') == role.name }
                                             .map(assets::getString).distinct().toList()
                                     }.orEmpty()
-                                    val options = session?.images.orEmpty().filter { it.role == role }
-                                    val chosen = session?.selectedImages?.get(role) ?: choices?.optString(role.name)
-                                    if (ids.isEmpty() && options.isEmpty()) continue
+                                    val cached = json.optJSONObject("providerArtwork")?.optJSONObject(role.name)
+                                        ?.optString("asset")?.takeIf { id ->
+                                            id.isNotBlank() && (!id.startsWith("tmdb:") || !prefs.tmdbRevoked &&
+                                                NasRepository.tmdbUsable(id.removePrefix("tmdb:"), cacheTime))
+                                        }
+                                    val roleOptions = options.filter { it.role == role }
+                                    val chosen = choices?.optString(role.name)
+                                    if (ids.isEmpty() && roleOptions.isEmpty() && cached == null) continue
                                     item { Text(stringResource(role.label())) }
+                                    if (cached != null) item {
+                                        MetadataPreview(library, role, cached, null, stringResource(role.label()))
+                                    }
                                     items(ids, key = { role.name + it }) { id ->
                                         MetadataPreview(library, role, id, null, stringResource(role.label()))
                                         Button(enabled = !busy, onClick = { operation {
@@ -236,29 +281,35 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                                                 else R.string.metadata_use_local))
                                         }
                                     }
-                                    items(options, key = { it.role.name + it.url }) { option ->
+                                    items(roleOptions, key = { it.role.name + it.url }) { option ->
                                         MetadataPreview(library, role, null, option.url, stringResource(role.label()))
-                                        Button(enabled = !busy, onClick = { operation {
-                                            if (library.chooseImage(entry, record, role, option.url)) R.string.metadata_selected
-                                            else R.string.metadata_conflict
-                                        } }) {
-                                            Text(stringResource(if (chosen == option.url) R.string.metadata_selected
+                                        val archive = isArchiveArtwork(option.url)
+                                        var rights by remember(option.url) { mutableStateOf("") }
+                                        val isSelected = chosen == assetChoice(option.url)
+                                        if (archive && !isSelected) {
+                                            Button(onClick = { website(option.url) }) { Text(Provider.COVER_ART_ARCHIVE.label()) }
+                                            SourceField(R.string.metadata_cover_rights, rights, !busy) { rights = it.take(1000) }
+                                        }
+                                        Button(enabled = !busy && !isSelected && (!archive || rights.isNotBlank()),
+                                            onClick = { operation {
+                                                if (library.chooseImage(entry, record, role, option.url, rights = rights))
+                                                    R.string.metadata_selected else R.string.metadata_conflict
+                                            } }) {
+                                            Text(stringResource(if (isSelected) R.string.metadata_selected
                                                 else R.string.metadata_use_image))
                                         }
                                     }
                                 }
                             }
                             result != null -> {
-                                val originalRecord = remember(result) { record }
-                                val originalEntry = remember(result) { entry }
                                 if (result.matches.isEmpty()) item { Text(stringResource(R.string.metadata_no_matches)) }
                                 if (result.failed.isNotEmpty()) item {
                                     Text(stringResource(R.string.metadata_provider_error,
                                         result.failed.map { it.label() }.joinToString()))
                                 }
-                                items(result.matches) { match ->
+                                items(result.matches.filter { !prefs.tmdbRevoked || it.provider != Provider.TMDB }) { match ->
                                     Button(enabled = !busy, onClick = { operation {
-                                        if (library.select(originalEntry, originalRecord, result, match)) {
+                                        if (library.select(originalEntry ?: entry, originalRecord, result, match)) {
                                             search = null
                                             R.string.metadata_saved
                                         } else R.string.metadata_conflict
@@ -313,25 +364,34 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
                                 val choices = json.optJSONObject("imageChoices")
                                 for (role in ImageRole.entries) {
                                     val cached = json.optJSONObject("providerArtwork")?.optJSONObject(role.name)
-                                    val providerAsset = cached?.optString("asset")?.takeIf(String::isNotBlank)
-                                    val chosen = session?.selectedImages?.get(role)
-                                        ?: choices?.optString(role.name)?.takeIf(String::isNotBlank)
+                                    val providerAsset = cached?.optString("asset")?.takeIf { id ->
+                                        id.isNotBlank() && (!id.startsWith("tmdb:") ||
+                                            !prefs.tmdbRevoked && NasRepository.tmdbUsable(id.removePrefix("tmdb:"), cacheTime))
+                                    }
+                                    val chosen = choices?.optString(role.name)?.takeIf(String::isNotBlank)
+                                    val providerChoice = cached?.optString("choice").orEmpty()
+                                        .ifBlank { cached?.optString("url").orEmpty() }
                                     val localId = chosen?.takeIf { it.startsWith("local:") }?.substringAfter(':')
                                     val local = artwork?.let { assets ->
                                         localId?.takeIf { id -> assets.keys().asSequence().any { assets.optString(it) == id } }
                                             ?: assets.optString(role.name).takeIf(String::isNotBlank)
                                     }
-                                    val images = session?.images.orEmpty().filter { it.role == role }
-                                    val remote = images.firstOrNull { it.url == chosen && it.url != cached?.optString("url") }?.url
-                                        ?: images.firstOrNull()?.url?.takeIf { local == null && providerAsset == null && chosen == null }
-                                    val asset = if (chosen == cached?.optString("url") && providerAsset != null)
-                                        providerAsset else local ?: providerAsset
+                                    val remote = options.firstOrNull { it.role == role }?.url
+                                        ?.takeIf { local == null && providerAsset == null && chosen == null }
+                                    val asset = when {
+                                        chosen == providerChoice && providerAsset != null -> providerAsset
+                                        chosen != null -> local
+                                        else -> local ?: providerAsset
+                                    }
                                     if (asset != null || remote != null) item {
                                         MetadataPreview(library, role, asset, remote, stringResource(role.label()))
-                                        if (asset == providerAsset && remote == null) {
-                                            Button(onClick = { website(providerLinks.getValue(Provider.TVMAZE)) }) {
-                                                Text(Provider.TVMAZE.label())
-                                            }
+                                        if (asset != null && asset == providerAsset) {
+                                            val provider = cached?.optString("provider")?.let { name ->
+                                                Provider.entries.firstOrNull { it.name == name }
+                                            } ?: Provider.TVMAZE
+                                            val origin = cached?.optString("url")?.takeIf(String::isNotBlank)
+                                                ?: providerLinks.getValue(provider)
+                                            Button(onClick = { website(origin) }) { Text(provider.label()) }
                                         }
                                     }
                                 }
@@ -465,6 +525,4 @@ private val providerLinks = mapOf(
     Provider.COVER_ART_ARCHIVE to "https://musicbrainz.org/doc/Cover_Art_Archive",
 )
 
-private const val TMDB_LOGO =
-    "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Tmdb.new.logo.svg/330px-Tmdb.new.logo.svg.png"
 

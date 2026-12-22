@@ -9,6 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.UUID
 
 enum class Section {
@@ -75,7 +77,7 @@ class NasRepository(private val files: NasFiles) {
     suspend fun commit(
         operation: UUID,
         changes: List<Mutation>,
-        requiredRevisions: Map<RecordKey, Long> = emptyMap(),
+        requiredRevisions: Map<RecordKey, Long?> = emptyMap(),
     ): Publication = lock.withLock {
         require(changes.isNotEmpty() && changes.map { it.key }.distinct().size == changes.size)
         val patch = JSONArray(changes.map { change ->
@@ -137,6 +139,59 @@ class NasRepository(private val files: NasFiles) {
             }
         }
     }
+
+    suspend fun storeTmdbMaterial(bytes: ByteArray, receivedAt: Long): String = lock.withLock {
+        require(bytes.isNotEmpty() && bytes.size <= MAX_ARTWORK)
+        val id = "$receivedAt-" + UUID.randomUUID()
+        require(tmdbUsable(id, System.currentTimeMillis()))
+        files.access { directory ->
+            if (readIdentity(directory) != identity) throw InvalidRepository()
+            refresh(directory)
+            if (tmdbRevoked()) throw InvalidRepository()
+            directory.mkdir(tmdb)
+            val temp = tmdb.child("$id.part")
+            try {
+                directory.stage(temp, bytes)
+                if (!directory.publish(temp, tmdb.child(id))) throw InvalidRepository()
+            } finally {
+                runCatching { directory.removeStaged(temp) }
+            }
+        }
+        id
+    }
+
+    suspend fun readTmdbMaterial(id: String): ByteArray? = lock.withLock {
+        if (!tmdbUsable(id, System.currentTimeMillis())) return@withLock null
+        files.access { directory ->
+            if (readIdentity(directory) != identity) throw InvalidRepository()
+            refresh(directory)
+            if (tmdbRevoked() || "tmdb-materials" !in directory.names(root)) return@access null
+            directory.read(tmdb.child(id), MAX_ARTWORK)
+                ?.takeIf { tmdbUsable(id, System.currentTimeMillis()) }
+        }
+    }
+
+    suspend fun purgeTmdbMaterials(revoked: Boolean) = lock.withLock {
+        files.access { directory ->
+            if (readIdentity(directory) != identity) throw InvalidRepository()
+            if ("tmdb-materials" !in directory.names(root)) return@access
+            val now = System.currentTimeMillis()
+            var failure: Exception? = null
+            for (name in directory.names(tmdb)) {
+                val id = name.removeSuffix(".part")
+                if (tmdbReceivedAt(id) == null || (!revoked && tmdbUsable(id, now))) continue
+                try {
+                    directory.removeStaged(tmdb.child(name))
+                } catch (error: Exception) {
+                    failure = error
+                }
+            }
+            failure?.let { throw it }
+        }
+    }
+
+    private fun tmdbRevoked() = records[RecordKey(Section.SETTINGS, "metadata")]?.json
+        ?.let { JSONObject(it).optBoolean("tmdbRevoked") } == true
 
     private fun initialize(directory: NasDirectory) {
         directory.mkdir(root)
@@ -242,6 +297,17 @@ class NasRepository(private val files: NasFiles) {
         private val staging = root.child("staging")
         private val commits = root.child("commits")
         private val assets = root.child("assets")
+        private val tmdb = root.child("tmdb-materials")
+        private val tmdbId = Regex("[0-9]{1,13}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+        fun tmdbReceivedAt(id: String): Long? =
+            id.takeIf(tmdbId::matches)?.substringBefore('-')?.toLongOrNull()
+
+        fun tmdbUsable(id: String, now: Long, months: Long = 6): Boolean {
+            val received = tmdbReceivedAt(id) ?: return false
+            return received <= now && now < Instant.ofEpochMilli(received).atZone(ZoneOffset.UTC)
+                .plusMonths(months).toInstant().toEpochMilli()
+        }
 
         private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }

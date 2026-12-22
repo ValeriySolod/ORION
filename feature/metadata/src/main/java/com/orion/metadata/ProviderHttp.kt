@@ -15,7 +15,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import javax.net.ssl.HttpsURLConnection
 
-class ProviderHttp(private val intervalMillis: Long, private val userAgent: String) {
+class ProviderHttp(private val intervalMillis: Long, private val userAgent: String, private val cacheResponses: Boolean = true) {
     private val lock = Mutex()
     private var next = 0L
     private val responses = linkedMapOf<String, Pair<Long, Any>>()
@@ -50,6 +50,7 @@ class ProviderHttp(private val intervalMillis: Long, private val userAgent: Stri
                 connection.connectTimeout = 6_000
                 connection.readTimeout = 8_000
                 connection.useCaches = false
+                if (!cacheResponses) connection.setRequestProperty("Cache-Control", "no-cache")
                 connection.setRequestProperty("Accept", "application/json")
                 connection.setRequestProperty("User-Agent", userAgent)
                 when (val status = connection.responseCode) {
@@ -64,7 +65,7 @@ class ProviderHttp(private val intervalMillis: Long, private val userAgent: Stri
                         }
                         val result = JSONTokener(bytes.toByteArray().toString(Charsets.UTF_8)).nextValue()
                         val control = connection.getHeaderField("Cache-Control").orEmpty().lowercase(java.util.Locale.ROOT)
-                        if ("no-store" !in control && "no-cache" !in control) {
+                        if (cacheResponses && "no-store" !in control && "no-cache" !in control) {
                             val seconds = Regex("max-age=([0-9]+)").find(control)?.groupValues?.get(1)
                                 ?.toLongOrNull()?.coerceAtMost(600L) ?: 60L
                             val expired = now()

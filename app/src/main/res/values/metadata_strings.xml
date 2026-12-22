@@ -63,4 +63,8 @@
     <string name="metadata_source_public_disable">Disable automatic video title lookup for this source</string>
     <string name="metadata_licenses">TMDB and the MusicBrainz web service provide non-commercial access under their terms. TVmaze data is CC BY-SA. MusicBrainz core data is CC0, and supplementary data has separate terms. Cover Art Archive images may be protected by copyright.</string>
     <string name="metadata_possible_versions">Possible alternate versions</string>
+    <string name="metadata_tmdb_revoke">End TMDB use and delete its cached materials</string>
+    <string name="metadata_tmdb_revoke_confirm">Delete TMDB materials from the shared NAS and disable TMDB for this catalog?</string>
+    <string name="metadata_tmdb_revoked">TMDB is disabled for this catalog. Pending deletions are retried when the NAS is writable.</string>
+    <string name="metadata_cover_rights">License or permission allowing this cover to be stored indefinitely</string>
 </resources>

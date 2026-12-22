@@ -63,4 +63,8 @@
     <string name="metadata_source_public_disable">Вимкнути автоматичний пошук відео за назвою для цього джерела</string>
     <string name="metadata_licenses">TMDB і вебсервіс MusicBrainz надають некомерційний доступ за своїми умовами. Дані TVmaze поширюються за CC BY-SA. Основні дані MusicBrainz мають ліцензію CC0, для додаткових даних діють окремі умови. Зображення Cover Art Archive можуть охоронятися авторським правом.</string>
     <string name="metadata_possible_versions">Можливі інші версії</string>
+    <string name="metadata_tmdb_revoke">Припинити використання TMDB і видалити його матеріали</string>
+    <string name="metadata_tmdb_revoke_confirm">Видалити матеріали TMDB зі спільного NAS і вимкнути TMDB для цього каталогу?</string>
+    <string name="metadata_tmdb_revoked">TMDB вимкнено для цього каталогу. Незавершене видалення повториться, коли NAS дозволить запис.</string>
+    <string name="metadata_cover_rights">Ліцензія або дозвіл на безстрокове зберігання цієї обкладинки</string>
 </resources>

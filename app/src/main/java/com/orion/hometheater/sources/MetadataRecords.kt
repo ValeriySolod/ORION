@@ -51,3 +51,12 @@ internal object MetadataRecords {
     }
 }
 
+
+internal fun assetChoice(url: String): String =
+    if (url.startsWith("https://image.tmdb.org/"))
+        "tmdb:" + java.util.UUID.nameUUIDFromBytes(url.toByteArray(Charsets.UTF_8))
+    else url
+
+internal fun isArchiveArtwork(url: String): Boolean = runCatching { java.net.URI.create(url).host }.getOrNull()?.let { host ->
+    host == "coverartarchive.org" || host == "archive.org" || host.endsWith(".archive.org")
+} == true
