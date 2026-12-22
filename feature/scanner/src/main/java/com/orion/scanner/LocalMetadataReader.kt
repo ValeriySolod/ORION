@@ -19,7 +19,8 @@ internal fun mediaKind(name: String): MediaKind? = when (name.substringAfterLast
     else -> null
 }
 
-data class NfoMetadata(val root: String, val fields: Map<String, String>)
+data class NfoStream(val type: String, val fields: Map<String, String>)
+data class NfoMetadata(val root: String, val fields: Map<String, String>, val streams: List<NfoStream> = emptyList())
 
 interface EmbeddedMetadataReader {
     fun photoDate(bytes: ByteArray): String?
@@ -144,6 +145,9 @@ class LocalMetadataReader(private val embedded: EmbeddedMetadataReader) {
                 "episodeDescription" to "NFO") else origin,
         )
     }
+
+    fun technical(name: String, head: ByteArray, nfo: ByteArray?): MediaTechnical =
+        MediaTechnical.read(name, head, nfo?.let(embedded::readNfo))
 
     internal fun readSeriesNfo(bytes: ByteArray): NfoMetadata? =
         embedded.readNfo(bytes)?.takeIf { it.root == "tvshow" }

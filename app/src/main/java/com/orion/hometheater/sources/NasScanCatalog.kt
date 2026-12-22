@@ -44,9 +44,13 @@ internal class NasScanCatalog(
                 changes += Mutation(key, previousSource?.revision, localDescriptor)
             }
         }
+        val now = System.currentTimeMillis()
         for (item in scan.observedChanges.added + scan.observedChanges.changed) {
             val key = itemKey(scan.source, item.path)
-            changes += Mutation(key, records[key]?.revision, ScanItemJson.encode(item).toString())
+            val old = records[key]
+            val addedAt = old?.json?.let(::JSONObject)?.optLong(ADDED_AT)?.takeIf { it > 0 }
+                ?: if (old == null) now else null
+            changes += Mutation(key, old?.revision, ScanItemJson.encode(item).put(ADDED_AT, addedAt).toString())
         }
         for (path in scan.observedChanges.missing) {
             val key = itemKey(scan.source, path)
@@ -71,6 +75,9 @@ internal class NasScanCatalog(
     }
 
     companion object {
+        /** Time of the first publication of a catalog item; older items without it stay undated. */
+        const val ADDED_AT = "addedAt"
+
         fun baseline(records: Map<RecordKey, Record>, source: ScanSourceKey): ScanBaseline? {
             val revision = records[marker(source)]?.revision ?: return null
             val prefix = prefix(source) + "/item/"

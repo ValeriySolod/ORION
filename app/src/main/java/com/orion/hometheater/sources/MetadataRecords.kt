@@ -44,6 +44,27 @@ internal object MetadataRecords {
             .put("language", field.language).put("attribution", field.attribution).put("origin", field.origin)
     })
 
+    /** The image shown for [role]: the user's choice first, then local artwork, then usable provider artwork. */
+    fun displayedArtwork(json: JSONObject, role: ImageRole, prefs: MetadataPreferences, now: Long): String? {
+        val cached = json.optJSONObject("providerArtwork")?.optJSONObject(role.name)
+        val providerAsset = cached?.optString("asset")?.takeIf { id ->
+            id.isNotBlank() && (!id.startsWith("tmdb:") ||
+                !prefs.tmdbRevoked && com.orion.storage.NasRepository.tmdbUsable(id.removePrefix("tmdb:"), now))
+        }
+        val chosen = json.optJSONObject("imageChoices")?.optString(role.name)?.takeIf(String::isNotBlank)
+        val providerChoice = cached?.optString("choice").orEmpty().ifBlank { cached?.optString("url").orEmpty() }
+        val localId = chosen?.takeIf { it.startsWith("local:") }?.substringAfter(':')
+        val local = json.optJSONObject("artwork")?.let { assets ->
+            localId?.takeIf { id -> assets.keys().asSequence().any { assets.optString(it) == id } }
+                ?: assets.optString(role.name).takeIf(String::isNotBlank)
+        }
+        return when {
+            chosen == providerChoice && providerAsset != null -> providerAsset
+            chosen != null -> local
+            else -> local ?: providerAsset
+        }
+    }
+
     fun artwork(role: ImageRole) = when (role) {
         ImageRole.POSTER -> Artwork.POSTER
         ImageRole.BACKDROP -> Artwork.BACKDROP

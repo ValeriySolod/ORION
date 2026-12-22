@@ -47,6 +47,7 @@ data class ScanItem(
     val metadataVersion: Int = 0,
     val seriesSidecar: Pair<MediaPath, MediaStamp>? = null,
     val hasEmbeddedCover: Boolean = false,
+    val technical: MediaTechnical = MediaTechnical(),
 ) {
     val filmGroupingHint: FilmGroupingHint?
         get() = if (kind != ContentKind.FILM) null else (metadata.originalTitle ?: metadata.title)

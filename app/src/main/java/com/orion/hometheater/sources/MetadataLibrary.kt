@@ -762,7 +762,7 @@ internal class MetadataLibrary private constructor(context: Context) {
     companion object {
         val editable = listOf("title", "originalTitle", "series", "description", "year", "genre", "cast", "directors",
             "rating.local", "collection", "season", "episode", "episodeTitle", "episodeDescription", "artist",
-            "album", "track", "capturedAt", "exif.Orientation", "latitude", "longitude")
+            "album", "track", "capturedAt", "exif.Orientation", "latitude", "longitude", "edition")
         private val videoIds = setOf("tmdb", "tvmaze", "imdb", "tvdb")
         private const val SESSION_MS = 60 * 60_000L
         private const val IMAGE_LIMIT = 8 * 1024 * 1024

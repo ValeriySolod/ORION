@@ -4,6 +4,7 @@ import android.media.ExifInterface
 import android.util.Xml
 import com.orion.scanner.EmbeddedMetadataReader
 import com.orion.scanner.NfoMetadata
+import com.orion.scanner.NfoStream
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.ByteArrayInputStream
@@ -48,12 +49,22 @@ internal class AndroidEmbeddedMetadata : EmbeddedMetadataReader {
             if (parser.nextTag() != XmlPullParser.START_TAG) return null
             val root = parser.name.lowercase(Locale.ROOT)
             val fields = linkedMapOf<String, String>()
+            val streams = mutableListOf<NfoStream>()
+            val path = ArrayList<String>()
+            var stream: MutableMap<String, String>? = null
             var depth = 1
             var parent = ""
             while (depth > 0) {
                 when (parser.next()) {
                     XmlPullParser.START_TAG -> {
                         val name = parser.name.lowercase(Locale.ROOT)
+                        val current = stream
+                        if (current != null && depth == 4) {
+                            if (current.size < 32) parser.nextText().trim().take(256)
+                                .takeIf(String::isNotEmpty)?.let { current.putIfAbsent(name, it) }
+                            else parser.nextText()
+                            continue
+                        }
                         val field = when {
                             depth == 2 && name == "name" && parent == "actor" -> "cast"
                             depth == 2 && name == "name" && parent == "set" -> "collection"
@@ -78,14 +89,26 @@ internal class AndroidEmbeddedMetadata : EmbeddedMetadataReader {
                             }
                         } else {
                             if (depth == 1) parent = name
+                            path.add(name)
                             depth++
+                            if (depth == 4 && path[0] == "fileinfo" && path[1] == "streamdetails" &&
+                                name in streamTypes && streams.size < 64
+                            ) stream = linkedMapOf()
                         }
                     }
-                    XmlPullParser.END_TAG -> depth--
+                    XmlPullParser.END_TAG -> {
+                        val finished = stream
+                        if (finished != null && depth == 4) {
+                            streams.add(NfoStream(path.last(), finished.toMap()))
+                            stream = null
+                        }
+                        if (path.isNotEmpty()) path.removeAt(path.size - 1)
+                        depth--
+                    }
                     XmlPullParser.END_DOCUMENT -> return null
                 }
             }
-            NfoMetadata(root, fields)
+            NfoMetadata(root, fields, streams)
         } catch (_: XmlPullParserException) {
             null
         } catch (_: IOException) {
@@ -96,6 +119,7 @@ internal class AndroidEmbeddedMetadata : EmbeddedMetadataReader {
     private companion object {
         val ids = setOf("tmdb", "tvmaze", "imdb", "tvdb", "musicbrainz", "release")
         val repeated = setOf("cast", "directors", "genre")
+        val streamTypes = setOf("video", "audio", "subtitle")
         val nfoFields = setOf("title", "originaltitle", "showtitle", "year", "premiered", "season",
             "episode", "album", "artist", "track", "genre")
     }

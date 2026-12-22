@@ -3,6 +3,7 @@ package com.orion.hometheater.sources
 import com.orion.network.MediaPath
 import com.orion.scanner.ContentKind
 import com.orion.scanner.LocalMetadata
+import com.orion.scanner.MediaTechnical
 import com.orion.scanner.MediaStamp
 import com.orion.scanner.ScanItem
 import org.json.JSONArray
@@ -27,6 +28,7 @@ internal object ScanItemJson {
         .put("artwork", JSONObject(item.artwork.mapValues { (_, asset) ->
             JSONObject().put("path", JSONArray(asset.first.segments)).put("stamp", encode(asset.second))
         }))
+        .put("technical", item.technical.takeUnless { it.isEmpty }?.let(TechnicalJson::encode))
         .put("tags", with(item.metadata) {
             JSONObject().put("title", title).put("series", series).put("season", season)
                 .put("episode", episode).put("year", year).put("artist", artist).put("album", album)
@@ -64,6 +66,7 @@ internal object ScanItemJson {
                 MediaPath(asset.getJSONArray("path").strings()) to decodeStamp(asset.getJSONObject("stamp"))
             }
         }.orEmpty(),
+        technical = json.optJSONObject("technical")?.let(TechnicalJson::decode) ?: MediaTechnical(),
     )
 
     private fun decodeStamp(json: JSONObject) =

@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
+internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit, initial: RecordKey? = null) {
     val records by library.central.index.collectAsState()
     val sessions by library.sessions.collectAsState()
     val storageStatus by library.central.status.collectAsState()
@@ -65,7 +65,7 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
     val settings = records[MetadataRecords.settings]
     val prefs = remember(settings) { MetadataPreferences.read(settings) }
 
-    var selected by remember { mutableStateOf<RecordKey?>(null) }
+    var selected by remember { mutableStateOf(initial) }
     var showSettings by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -112,7 +112,7 @@ internal fun MetadataScreen(library: MetadataLibrary, onBack: () -> Unit) {
             editing -> editing = false
             showImages -> showImages = false
             search != null -> search = null
-            selected != null -> selected = null
+            selected != null -> if (selected == initial) onBack() else selected = null
             showSettings -> showSettings = false
             showAbout -> showAbout = false
             else -> onBack()
@@ -470,9 +470,9 @@ private fun editableFields(entry: MetadataEntry, available: Set<String>): List<S
         ContentKind.PHOTO -> setOf("title", "capturedAt", "latitude", "longitude", "exif.Orientation")
         ContentKind.PERSONAL_VIDEO -> setOf("title", "description", "capturedAt", "year")
         ContentKind.FILM -> setOf("title", "originalTitle", "description", "year", "genre", "cast", "directors",
-            "rating.local", "collection")
+            "rating.local", "collection", "edition")
         ContentKind.SERIES -> setOf("title", "originalTitle", "series", "description", "year", "genre",
-            "cast", "directors", "rating.local", "season", "episode", "episodeTitle", "episodeDescription")
+            "cast", "directors", "rating.local", "season", "episode", "episodeTitle", "episodeDescription", "edition")
     }
     return (MetadataLibrary.editable.filter { it in allowed } +
         available.filter { it.startsWith("exif.") }).distinct()
@@ -489,6 +489,7 @@ private fun fieldLabel(name: String): Int = when (name) {
     "directors" -> R.string.metadata_field_directors
     "rating.local", "rating.tmdb", "rating.tvmaze" -> R.string.metadata_field_rating
     "collection" -> R.string.metadata_field_collection
+    "edition" -> R.string.metadata_field_edition
     "season", "seasons" -> R.string.metadata_field_season
     "episode", "episodes" -> R.string.metadata_field_episode
     "episodeTitle" -> R.string.metadata_field_episode_title

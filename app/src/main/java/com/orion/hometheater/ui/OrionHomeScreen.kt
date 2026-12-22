@@ -27,6 +27,7 @@ import androidx.tv.material3.Text
 import com.orion.hometheater.R
 import com.orion.hometheater.launch.InstalledTvApp
 import com.orion.hometheater.launch.LaunchMode
+import com.orion.library.WorkKind
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -43,7 +44,13 @@ internal fun OrionHomeScreen(
     sources: @Composable (() -> Unit) -> Unit,
     storage: @Composable (() -> Unit) -> Unit,
     metadata: @Composable (() -> Unit) -> Unit,
+    library: @Composable (WorkKind, () -> Unit) -> Unit,
 ) {
+    var showingLibrary by rememberSaveable { mutableStateOf<String?>(null) }
+    WorkKind.entries.firstOrNull { it.name == showingLibrary }?.let { kind ->
+        library(kind) { showingLibrary = null }
+        return
+    }
     var showingApps by rememberSaveable { mutableStateOf(false) }
     var showingSources by rememberSaveable { mutableStateOf(false) }
     var showingStorage by rememberSaveable { mutableStateOf(false) }
@@ -117,6 +124,18 @@ internal fun OrionHomeScreen(
                         Button(onClick = { onLaunchApp(app) }) { Text(app.label) }
                     }
                 } else {
+                    items(WorkKind.entries, key = { it.name }) { kind ->
+                        Button(onClick = {
+                            onClearError()
+                            showingLibrary = kind.name
+                        }) {
+                            Text(stringResource(when (kind) {
+                                WorkKind.FILM -> R.string.library_films
+                                WorkKind.SERIES -> R.string.library_series
+                                WorkKind.PERSONAL_VIDEO -> R.string.library_personal
+                            }))
+                        }
+                    }
                     item {
                         Button(onClick = {
                             onClearError()

@@ -119,7 +119,7 @@ class MediaScanner(private val metadataReader: LocalMetadataReader) {
                 val item = if (mode == ScanMode.INCREMENTAL && old != null &&
                     old.name == entry.name && old.folders == folder.names && old.stamp == stamp &&
                     stamp.reusable() && old.sidecar == sidecarPath && old.sidecarStamp == sidecarStamp &&
-                    sidecarStamp?.reusable() != false && old.metadataVersion == 2 &&
+                    sidecarStamp?.reusable() != false && old.metadataVersion == METADATA_VERSION &&
                     old.seriesSidecar == series?.location && series?.location?.second?.reusable() != false &&
                     old.artwork == localArt && localArt.values.all { it.second.reusable() }
                 ) {
@@ -146,10 +146,12 @@ class MediaScanner(private val metadataReader: LocalMetadataReader) {
                         val sample = if (head.isEmpty() || size == null) null
                         else sample(head, size)
                         ScanItem(path, entry.name, stamp, category, tags, sidecarPath, sidecarStamp, sample,
-                            folders = folder.names, artwork = localArt, metadataVersion = 2,
+                            folders = folder.names, artwork = localArt, metadataVersion = METADATA_VERSION,
                             seriesSidecar = series?.location,
                             hasEmbeddedCover = kind == MediaKind.MUSIC && localArt.isEmpty() &&
-                                embeddedFrontCover(head) != null)
+                                embeddedFrontCover(head) != null,
+                            technical = if (kind == MediaKind.VIDEO) metadataReader.technical(entry.name, head, nfo)
+                                else MediaTechnical())
                     }
                 }
                 if (item != null) items[path] = item
@@ -253,6 +255,7 @@ class MediaScanner(private val metadataReader: LocalMetadataReader) {
         const val MAX_DEPTH = 96
         const val MAX_ENTRIES = 50_000
         const val NFO_LIMIT = 128L * 1024
+        const val METADATA_VERSION = 3
     }
 }
 

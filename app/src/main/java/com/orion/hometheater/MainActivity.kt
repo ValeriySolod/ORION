@@ -13,6 +13,8 @@ import com.orion.hometheater.launch.LaunchMode
 import com.orion.hometheater.launch.currentLaunchMode
 import com.orion.hometheater.sources.CentralStorage
 import com.orion.hometheater.sources.MetadataLibrary
+import com.orion.hometheater.sources.LibraryStore
+import com.orion.hometheater.ui.LibraryScreen
 import com.orion.hometheater.sources.scheduleMetadataMaintenance
 import com.orion.hometheater.ui.MetadataScreen
 import com.orion.hometheater.ui.CentralStorageScreen
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val metadataLibrary = MetadataLibrary.get(applicationContext)
+        val libraryStore = LibraryStore.get(applicationContext)
         scheduleMetadataMaintenance(applicationContext)
         setContent {
             ORIONHomeTheaterTheme {
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
                     sources = { back -> SourcesScreen(sourceStore, networkSources, localSourceStore, back) },
                     storage = { back -> CentralStorageScreen(central, networkSources, back) },
                     metadata = { back -> MetadataScreen(metadataLibrary, back) },
+                    library = { kind, back -> LibraryScreen(libraryStore, kind, back) },
                 )
             }
         }
