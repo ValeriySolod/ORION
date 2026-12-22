@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_start">Сканувати джерело</string>
+    <string name="scan_cancel">Скасувати сканування</string>
+    <string name="scan_full">Запустити повне сканування</string>
+    <string name="scan_schedule">Фоновий розклад: %1$s</string>
+    <string name="scan_schedule_error">Не вдалося зберегти розклад сканування в Android.</string>
+    <string name="scan_queued">Очікує завершення поточного сканування</string>
+    <string name="scan_cancelled">Сканування скасовано</string>
+    <string name="scan_failed">Не вдалося прочитати джерело або виконати сканування.</string>
+    <string name="scan_running">Сканування: папок — %1$d, медіафайлів — %2$d</string>
+    <string name="scan_invalid_listing">Джерело повернуло некоректний список вмісту папки.</string>
+    <string name="scan_source_changed">Файл змінився під час читання.</string>
+    <string name="scan_limit">Досягнуто обмеження глибини папок або кількості записів.</string>
+    <string name="scan_incomplete">Сканування неповне. Помилок: %1$d. %2$s Видалення не зафіксовано.</string>
+    <string name="scan_completed">Сканування завершено · %1$s · %2$s</string>
+    <string name="scan_mode_full">повне</string>
+    <string name="scan_mode_incremental">інкрементальне</string>
+    <string name="scan_trigger_manual">ручне</string>
+    <string name="scan_trigger_scheduled">за розкладом</string>
+    <string name="scan_examined">Переглянуто: папок — %1$d, медіафайлів — %2$d</string>
+    <string name="scan_changes">Нові: %1$d · Змінені: %2$d</string>
+    <string name="scan_missing">Відсутні порівняно з попереднім завершеним скануванням: %1$d</string>
+    <string name="scan_duplicates">Підтверджені групи дублікатів: %1$d</string>
+    <string name="scan_duplicate_deferred">Недоступні порівняння з іншими джерелами: %1$d</string>
+    <string name="scan_category">%1$s: %2$d</string>
+    <string name="scan_cache_error">Не вдалося зберегти тимчасовий індекс. Наступне сканування може бути повним.</string>
+    <string name="scan_interval_off">Вимкнено</string>
+    <string name="scan_interval_hourly">Щогодини</string>
+    <string name="scan_interval_daily">Щодня</string>
+    <string name="scan_interval_weekly">Щотижня</string>
+    <string name="scan_films">Фільми</string>
+    <string name="scan_series">Серіали</string>
+    <string name="scan_personal_video">Особисті відео</string>
+    <string name="scan_comparing">Перевірка груп можливих дублікатів: %1$d із %2$d</string>
+</resources>

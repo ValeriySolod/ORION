@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_start">Scan source</string>
+    <string name="scan_cancel">Cancel scan</string>
+    <string name="scan_full">Run full scan</string>
+    <string name="scan_schedule">Background schedule: %1$s</string>
+    <string name="scan_schedule_error">Android could not save the scan schedule.</string>
+    <string name="scan_queued">Waiting for the current scan to finish</string>
+    <string name="scan_cancelled">Scan cancelled</string>
+    <string name="scan_failed">Could not read the source or run the scan.</string>
+    <string name="scan_running">Scanning: %1$d folders, %2$d media files</string>
+    <string name="scan_invalid_listing">The source returned an invalid folder listing.</string>
+    <string name="scan_source_changed">A file changed while it was being read.</string>
+    <string name="scan_limit">The scan reached its folder depth or entry limit.</string>
+    <string name="scan_incomplete">Scan incomplete. Issues: %1$d. %2$s No deletions were recorded.</string>
+    <string name="scan_completed">Scan complete · %1$s · %2$s</string>
+    <string name="scan_mode_full">full</string>
+    <string name="scan_mode_incremental">incremental</string>
+    <string name="scan_trigger_manual">manual</string>
+    <string name="scan_trigger_scheduled">scheduled</string>
+    <string name="scan_examined">Examined: %1$d folders, %2$d media files</string>
+    <string name="scan_changes">New: %1$d · Changed: %2$d</string>
+    <string name="scan_missing">Missing since the previous complete scan: %1$d</string>
+    <string name="scan_duplicates">Confirmed duplicate groups: %1$d</string>
+    <string name="scan_duplicate_deferred">Cross-source comparisons unavailable: %1$d</string>
+    <string name="scan_category">%1$s: %2$d</string>
+    <string name="scan_cache_error">The temporary index could not be saved. The next scan may be full.</string>
+    <string name="scan_interval_off">Off</string>
+    <string name="scan_interval_hourly">Hourly</string>
+    <string name="scan_interval_daily">Daily</string>
+    <string name="scan_interval_weekly">Weekly</string>
+    <string name="scan_films">Films</string>
+    <string name="scan_series">Series</string>
+    <string name="scan_personal_video">Personal video</string>
+    <string name="scan_comparing">Checking possible duplicate groups: %1$d of %2$d</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ORION Home Theater</string>
+    <string name="launch_mode_launcher">Режим головного екрана</string>
+    <string name="launch_mode_application">Режим застосунку</string>
+    <string name="installed_apps">Встановлені ТВ-застосунки</string>
+    <string name="no_installed_apps">Інших ТВ-застосунків немає.</string>
+    <string name="system_settings">Системні налаштування</string>
+    <string name="choose_home_app">Вибрати застосунок головного екрана</string>
+    <string name="open_system_home">Відкрити системний головний екран</string>
+    <string name="back">Назад</string>
+    <string name="app_launch_unavailable">Не вдалося відкрити застосунок.</string>
+    <string name="settings_unavailable">Системні налаштування недоступні.</string>
+    <string name="home_settings_unavailable">На цьому пристрої недоступні налаштування вибору головного екрана.</string>
+    <string name="system_home_unavailable">Не вдалося відкрити системний головний екран.</string>
+</resources>

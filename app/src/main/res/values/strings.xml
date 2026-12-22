@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ORION Home Theater</string>
+    <string name="launch_mode_launcher">Home screen mode</string>
+    <string name="launch_mode_application">Application mode</string>
+    <string name="installed_apps">Installed TV apps</string>
+    <string name="no_installed_apps">No other TV apps are available.</string>
+    <string name="system_settings">System settings</string>
+    <string name="choose_home_app">Choose the default home app</string>
+    <string name="open_system_home">Open the system home screen</string>
+    <string name="back">Back</string>
+    <string name="app_launch_unavailable">This app could not be opened.</string>
+    <string name="settings_unavailable">System settings are unavailable.</string>
+    <string name="home_settings_unavailable">This device does not expose default home app settings.</string>
+    <string name="system_home_unavailable">The system home screen could not be opened.</string>
+</resources>

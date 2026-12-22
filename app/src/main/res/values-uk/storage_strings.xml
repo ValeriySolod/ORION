@@ -1,0 +1,14 @@
+<resources>
+    <string name="storage_title">Центральне сховище NAS</string>
+    <string name="storage_create">Створити сховище</string>
+    <string name="storage_attach">Підключити наявне сховище</string>
+    <string name="storage_unconfigured">Центральне сховище ще не налаштовано.</string>
+    <string name="storage_connecting">Підключення до центрального сховища…</string>
+    <string name="storage_read_write">Центральне сховище · Читання й запис доступні</string>
+    <string name="storage_read_only">Центральне сховище · Лише читання. Безпечна публікація недоступна.</string>
+    <string name="storage_unavailable">Центральне сховище недоступне. Підключення відновлюється автоматично.</string>
+    <string name="storage_create_failed">Не вдалося створити папку ORION. Перевірте розташування й права запису. Щоб відкрити наявну папку, виберіть «Підключити наявне сховище».</string>
+    <string name="storage_attach_failed">Не вдалося відкрити сховище ORION. Перевірте розташування, дозволи та формат сховища.</string>
+    <string name="storage_scan_unavailable">Центральне сховище не підтвердило збереження результатів сканування.</string>
+    <string name="storage_scan_conflict">Під час сканування каталог змінився. Запустіть сканування знову.</string>
+</resources>

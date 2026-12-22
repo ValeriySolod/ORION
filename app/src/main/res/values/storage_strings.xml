@@ -1,0 +1,14 @@
+<resources>
+    <string name="storage_title">Central NAS storage</string>
+    <string name="storage_create">Create storage</string>
+    <string name="storage_attach">Connect to existing storage</string>
+    <string name="storage_unconfigured">Central storage is not configured.</string>
+    <string name="storage_connecting">Connecting to central storage…</string>
+    <string name="storage_read_write">Central storage · Read and write available</string>
+    <string name="storage_read_only">Central storage · Read only. Safe publication is unavailable.</string>
+    <string name="storage_unavailable">Central storage unavailable. Reconnecting automatically.</string>
+    <string name="storage_create_failed">Could not create an ORION folder here. Check the location and write permissions. To use an existing folder, choose Connect to existing storage.</string>
+    <string name="storage_attach_failed">Could not open the ORION storage. Check its location, permissions and format.</string>
+    <string name="storage_scan_unavailable">Scan changes were not confirmed by central storage.</string>
+    <string name="storage_scan_conflict">The catalog changed during the scan. Start the scan again.</string>
+</resources>
