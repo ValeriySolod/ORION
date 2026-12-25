@@ -90,11 +90,22 @@ private const val COLUMNS = 6
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-internal fun LibraryScreen(store: LibraryStore, kind: WorkKind, onBack: () -> Unit) {
+internal fun LibraryScreen(
+    store: LibraryStore,
+    kind: WorkKind,
+    onBack: () -> Unit,
+    initialWorkId: String? = null,
+    showNew: Boolean = false,
+) {
     val view by store.view.collectAsState()
     val storage by store.central.status.collectAsState()
     val scope = rememberCoroutineScope()
-    var stack by remember(kind) { mutableStateOf(listOf<Route>(Route.Browse(Tab.ALL))) }
+    var stack by remember(kind, initialWorkId, showNew) {
+        mutableStateOf(listOfNotNull(
+            Route.Browse(if (showNew) Tab.NEW else Tab.ALL),
+            initialWorkId?.let { Route.Detail(it) },
+        ))
+    }
     var filter by remember(kind) { mutableStateOf(LibraryFilter()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<UiMessage?>(null) }
@@ -756,7 +767,7 @@ private fun TechnicalOrigin.title() = when (this) {
     TechnicalOrigin.FILE_NAME -> R.string.library_origin_file_name
 }
 
-private fun Resolution.label() = when (this) {
+internal fun Resolution.label() = when (this) {
     Resolution.SD -> "SD"
     Resolution.HD -> "HD 720p"
     Resolution.FULL_HD -> "Full HD"

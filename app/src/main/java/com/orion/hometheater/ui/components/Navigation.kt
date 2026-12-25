@@ -1,4 +1,4 @@
-﻿package com.orion.hometheater.ui.components
+package com.orion.hometheater.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +37,13 @@ enum class OrionSection(val label: Int, val icon: OrionIcon) {
     Settings(R.string.orion_menu_settings, OrionIcon.Settings),
 }
 
+internal object OrionHomeDimensions {
+    val width = 960.dp
+    val height = 540.dp
+    val menuWidth = 176.dp
+    val menuHeight = 492.dp
+}
+
 @Composable
 fun OrionSideMenu(
     section: OrionSection,
@@ -46,7 +53,7 @@ fun OrionSideMenu(
     modifier: Modifier = Modifier,
     itemModifier: (OrionSection) -> Modifier = { Modifier },
 ) {
-    OrionGlassPanel(modifier.size(176.dp, 492.dp)) {
+    OrionGlassPanel(modifier.size(OrionHomeDimensions.menuWidth, OrionHomeDimensions.menuHeight)) {
         Column(Modifier.fillMaxHeight().padding(start = 10.dp, end = 10.dp, top = 17.dp, bottom = 14.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 11.dp),

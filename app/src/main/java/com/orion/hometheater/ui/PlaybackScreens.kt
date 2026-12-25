@@ -261,7 +261,7 @@ private fun LazyListScope.deviceLines(profile: DeviceProfile) {
     item { Text(stringResource(if (profile.tunneling) R.string.settings_device_tunneling else R.string.settings_device_no_tunneling)) }
 }
 
-private data class WatchItem(val unitId: String, val title: String, val subtitle: String?, val request: PlaybackRequest?)
+internal data class WatchItem(val unitId: String, val title: String, val subtitle: String?, val request: PlaybackRequest?)
 
 /** Started units (continue watching) and recently played units from the shared NAS history. */
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -275,13 +275,13 @@ internal fun WatchingScreen(store: LibraryStore, records: PlaybackRecords, onBac
         view.library.works.flatMap { work -> view.library.units(work) }
             .mapNotNull { unit -> view.resume(unit)?.let { unit to it } }
             .sortedByDescending { it.second.at }
-            .mapNotNull { (unit, position) -> item(view, unit, position.versionId, position.positionMs, position.durationMs) }
+            .mapNotNull { (unit, position) -> watchingItem(view, unit, position.versionId, position.positionMs, position.durationMs) }
     }
     val history = remember(view, index) {
         records.history(index).mapNotNull { entry -> view.resolveUnit(entry.reference)?.let { it to entry } }
             .distinctBy { it.first }.take(50)
             .mapNotNull { (unit, entry) ->
-                item(view, unit, null, view.resume(unit)?.positionMs, null)?.copy(
+                watchingItem(view, unit, null, view.resume(unit)?.positionMs, null)?.copy(
                     subtitle = listOfNotNull(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.at)),
                         if (view.status(unit) == WatchStatus.WATCHED) "✓" else null).joinToString(" · "),
                 )
@@ -318,7 +318,7 @@ internal fun WatchingScreen(store: LibraryStore, records: PlaybackRecords, onBac
     }
 }
 
-private fun item(view: LibraryView, unitId: String, versionId: String?, positionMs: Long?, durationMs: Long?): WatchItem? {
+internal fun watchingItem(view: LibraryView, unitId: String, versionId: String?, positionMs: Long?, durationMs: Long?): WatchItem? {
     val library = view.library
     val episode = library.episodes[unitId]
     val work = episode?.let { library.byId[it.seriesId] } ?: library.byId[unitId] ?: return null

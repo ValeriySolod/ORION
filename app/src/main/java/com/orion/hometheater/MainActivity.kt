@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 OrionHomeScreen(
+                    store = libraryStore,
                     launchMode = launchMode,
                     installedApps = installedApps,
                     errorMessage = errorMessage,
@@ -164,7 +165,7 @@ class MainActivity : ComponentActivity() {
                     sources = { back -> SourcesScreen(sourceStore, networkSources, localSourceStore, back) },
                     storage = { back -> CentralStorageScreen(central, networkSources, back) },
                     metadata = { back -> MetadataScreen(metadataLibrary, back) },
-                    library = { kind, back -> LibraryScreen(libraryStore, kind, back) },
+                    library = { kind, workId, showNew, back -> LibraryScreen(libraryStore, kind, back, workId, showNew) },
                     watching = { back -> WatchingScreen(libraryStore, coordinator.records, back) },
                     playbackSettings = { back ->
                         androidx.compose.runtime.LaunchedEffect(Unit) { refreshPlaybackInfo() }
