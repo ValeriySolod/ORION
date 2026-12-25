@@ -1,0 +1,47 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="orion_wordmark">ORION</string>
+    <string name="orion_menu_home">Головна</string>
+    <string name="orion_menu_search">Пошук</string>
+    <string name="orion_menu_movies">Фільми</string>
+    <string name="orion_menu_series">Серіали</string>
+    <string name="orion_menu_music">Музика</string>
+    <string name="orion_menu_photos">Фото</string>
+    <string name="orion_menu_apps">Застосунки</string>
+    <string name="orion_menu_settings">Налаштування</string>
+    <string name="orion_nas_connected">NAS на зв’язку</string>
+    <string name="orion_nas_unavailable">NAS недоступний</string>
+    <string name="orion_unavailable">Недоступно</string>
+    <string name="orion_selected">Вибрано</string>
+    <string name="orion_playing">Грає</string>
+    <string name="orion_choice_count">%1$d з %2$d</string>
+    <string name="orion_setup_step">Крок %1$d з %2$d</string>
+    <string name="orion_search_result_count">Знайдено: %1$d</string>
+    <string name="orion_voice_search">Голосовий пошук</string>
+    <string name="orion_keyboard_letters">а б в г ґ д е є ж з и і ї й к л м н о п р с т у ф х ц ч ш щ ь ю я 4K HDR 19</string>
+    <string name="orion_keyboard_space">Пробіл</string>
+    <string name="orion_keyboard_delete">Стерти</string>
+    <string name="orion_keyboard_clear">Очистити</string>
+    <string name="orion_keyboard_scifi">Фантастика</string>
+    <string name="orion_keyboard_drama_4k">Драма 4K</string>
+    <string name="orion_wall_rocks">Скелі</string>
+    <string name="orion_wall_winter">Зима</string>
+    <string name="orion_wall_sunset">Захід</string>
+    <string name="orion_wall_forest">Синій ліс</string>
+    <string name="orion_wall_aurora">Сяйво</string>
+    <string name="orion_wall_city">Місто</string>
+    <string name="orion_light_graphite">Графіт</string>
+    <string name="orion_light_midnight">Опівніч</string>
+    <string name="orion_light_bordeaux">Бордо</string>
+    <string name="orion_light_emerald">Смарагд</string>
+    <string name="orion_light_bronze">Бронза</string>
+    <string name="orion_light_plum">Слива</string>
+    <string name="orion_glass_medium">Середня</string>
+    <string name="orion_glass_high">Висока</string>
+    <string name="orion_glass_opaque">Без прозорості</string>
+    <string name="orion_motion_full">Повні</string>
+    <string name="orion_motion_calm">Спокійні</string>
+    <string name="orion_motion_off">Вимкнено</string>
+    <string name="orion_style_polished">Полірований відблиск</string>
+    <string name="orion_style_colour">Колір фону</string>
+</resources>
