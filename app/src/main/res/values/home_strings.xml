@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_new">New</string>
+    <string name="home_random">Random</string>
+    <string name="home_next">Next episode</string>
+    <string name="home_favorite">Favourite</string>
+    <string name="home_minutes_left">%1$d min left</string>
+    <string name="home_season_episode">Season %1$d, episode %2$d</string>
+    <string name="home_section_unavailable">This section is currently unavailable.</string>
+    <string name="home_customize">Home screen</string>
+    <string name="home_show_tile">Show %1$s</string>
+    <string name="home_hide_tile">Hide %1$s</string>
+    <string name="home_move_earlier">Move %1$s earlier</string>
+    <string name="home_move_later">Move %1$s later</string>
+    <string name="home_background">Background</string>
+    <string name="home_current_background">%1$s (current)</string>
+    <string name="home_settings_read_only">Connect to writable NAS storage to change the home screen.</string>
+    <string name="home_save_failed">Could not save the home screen settings.</string>
+</resources>

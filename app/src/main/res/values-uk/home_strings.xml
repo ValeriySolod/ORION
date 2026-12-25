@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_new">Нове</string>
+    <string name="home_random">Навмання</string>
+    <string name="home_next">Наступний епізод</string>
+    <string name="home_favorite">Обране</string>
+    <string name="home_minutes_left">Залишилося %1$d хв</string>
+    <string name="home_season_episode">Сезон %1$d, епізод %2$d</string>
+    <string name="home_section_unavailable">Цей розділ наразі недоступний.</string>
+    <string name="home_customize">Головний екран</string>
+    <string name="home_show_tile">Показати «%1$s»</string>
+    <string name="home_hide_tile">Приховати «%1$s»</string>
+    <string name="home_move_earlier">Перемістити «%1$s» раніше</string>
+    <string name="home_move_later">Перемістити «%1$s» пізніше</string>
+    <string name="home_background">Фон</string>
+    <string name="home_current_background">%1$s (поточний)</string>
+    <string name="home_settings_read_only">Щоб змінити головний екран, підключіть NAS із правом запису.</string>
+    <string name="home_save_failed">Не вдалося зберегти налаштування головного екрана.</string>
+</resources>
