@@ -13,7 +13,7 @@ data class StoredReference(val key: String, val entries: Set<String>)
 
 data class WatchMark(val reference: StoredReference, val watched: Boolean, val at: Long)
 
-/** Written by the future player; read here only to show started items and offer resume. */
+/** Written by the player on the NAS; read here to show started items and offer resume. */
 data class PlaybackPosition(
     val reference: StoredReference,
     val versionId: String?,
@@ -177,6 +177,8 @@ data class PlaybackRequest(
     val edition: Edition?,
     val technical: com.orion.scanner.MediaTechnical,
     val resumeFromMs: Long?,
+    /** Ask which player to use instead of the default one. */
+    val choosePlayer: Boolean = false,
 )
 
 enum class PlaybackHandoffResult { STARTED, PLAYER_NOT_AVAILABLE, SOURCE_NOT_AVAILABLE }

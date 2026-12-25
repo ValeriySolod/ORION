@@ -12,6 +12,7 @@ import com.orion.network.AccessState
 import com.orion.network.MediaAccessException
 import com.orion.network.MediaEntry
 import com.orion.network.MediaPath
+import com.orion.network.MediaReader
 import com.orion.network.MediaSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +35,7 @@ internal class LocalMediaSource(
             val (id, entry) = resolve(folder)
             if (!entry.directory) unavailable()
             children(id) { it.distinctBy(MediaEntry::pathSegment).sortedWith(compareBy<MediaEntry> { !it.directory }
-                .thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.name }.thenBy { it.pathSegment }) }
+                .thenBy { it.name.lowercase(Locale.ROOT) }.thenBy { it.name }.thenBy { it.pathSegment }).toList() }
         }
     }
 
@@ -99,6 +100,26 @@ internal class LocalMediaSource(
             access { input.close() }
         }
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun openReader(path: MediaPath): MediaReader = withContext(Dispatchers.IO) {
+        val (id, entry) = access { resolve(path) }
+        if (entry.directory) unavailable()
+        val descriptor = access { resolver.openFileDescriptor(document(id), "r") ?: unavailable() }
+        val size = descriptor.statSize.takeIf { it >= 0 } ?: entry.size
+        object : MediaReader {
+            override val length: Long? = size
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                if (length == 0) return 0
+                val count = try {
+                    Os.pread(descriptor.fileDescriptor, buffer, offset, length, position)
+                } catch (failure: ErrnoException) {
+                    throw IOException(failure)
+                }
+                return if (count <= 0) -1 else count
+            }
+            override fun close() = descriptor.close()
+        }
+    }
 
     private suspend fun resolve(path: MediaPath): Pair<String, MediaEntry> {
         var id = rootId

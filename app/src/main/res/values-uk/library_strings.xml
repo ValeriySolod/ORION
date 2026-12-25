@@ -48,7 +48,10 @@
     <string name="library_play_copy">Відтворити %1$s</string>
     <string name="library_identical_copies">Ці файли мають однаковий вміст.</string>
     <string name="library_other_device">на іншому пристрої</string>
-    <string name="library_player_pending">Вибрано файл: %1$s. Вбудований плеєр поки недоступний.</string>
+    <string name="library_player_unavailable">Не вдалося запустити плеєр для %1$s.</string>
+    <string name="library_play_with">Відтворити в…</string>
+    <string name="library_play_copy_with">Відтворити %1$s в…</string>
+    <string name="library_source_elsewhere_short">Файл зберігається в джерелі іншого пристрою.</string>
     <string name="library_source_elsewhere">%1$s зберігається в джерелі іншого пристрою, тут його не можна відкрити.</string>
     <string name="library_franchises">Франшизи</string>
     <string name="library_franchise_auto">Колекцію сформовано автоматично з метаданих.</string>

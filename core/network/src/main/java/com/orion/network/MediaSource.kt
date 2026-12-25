@@ -61,10 +61,25 @@ enum class AccessState {
 
 class MediaAccessException(val state: AccessState) : IOException(state.name)
 
+/**
+ * An open file with positional reads. Calls block the current thread, so they belong on loader or I/O
+ * threads. One reader keeps one connection open, which makes repeated seeks inexpensive.
+ */
+interface MediaReader : java.io.Closeable {
+    /** File size in bytes, or null when the source does not report it. */
+    val length: Long?
+
+    /** Reads up to [length] bytes at [position]; returns -1 at the end of the file. */
+    fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
+}
+
 interface MediaSource {
     suspend fun list(folder: MediaPath = MediaPath()): List<MediaEntry>
     suspend fun metadata(path: MediaPath): MediaEntry
     suspend fun availability(): AccessState
     fun stream(path: MediaPath, offset: Long = 0): Flow<ByteArray>
     fun readRange(path: MediaPath, offset: Long, length: Long): Flow<ByteArray>
+
+    /** Opens [path] for positional reads. Credentials stay inside the source implementation. */
+    suspend fun openReader(path: MediaPath): MediaReader
 }

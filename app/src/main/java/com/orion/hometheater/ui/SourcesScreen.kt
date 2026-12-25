@@ -744,6 +744,7 @@ internal fun SourcePage(
     }
 }
 
+@OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun SourceField(
     title: Int,

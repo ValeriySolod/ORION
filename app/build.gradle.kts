@@ -3,8 +3,26 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val playbackBundle = providers.gradleProperty("orionPlaybackBundle").map { rootProject.file(it) }.orNull
+val ffmpegAar = playbackBundle?.resolve("orion-ffmpeg-release.aar")
+providers.gradleProperty("orionApkBuildDirectory").orNull?.let {
+    layout.buildDirectory.set(rootProject.file(it))
+}
+
+tasks.named("preBuild") {
+    val requiredAar = ffmpegAar
+    doFirst {
+        require(requiredAar?.isFile == true) {
+            "Prepare the playback dependencies with feature/playback/build-orion-android.sh"
+        }
+    }
+}
+
 android {
     namespace = "com.orion.hometheater"
+    providers.gradleProperty("orionAndroidNdk").orNull?.let {
+        ndkPath = rootProject.file(it).absolutePath
+    }
     compileSdk {
         version = release(37)
     }
@@ -22,7 +40,6 @@ android {
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
@@ -33,14 +50,23 @@ android {
     buildFeatures {
         compose = true
     }
+    androidResources {
+        // The BD-J runtime archive is compressed already; it is stored as is and unpacked on first use.
+        noCompress += "zip"
+    }
 }
 
 dependencies {
+    ffmpegAar?.let { implementation(files(it)) }
     implementation(project(":core:storage"))
     implementation(project(":core:network"))
     implementation(project(":feature:scanner"))
     implementation(project(":feature:metadata"))
     implementation(project(":feature:library"))
+    implementation(project(":feature:playback"))
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.session)
+    implementation(libs.androidx.media3.ui)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)

@@ -55,19 +55,17 @@ internal class LibraryStore private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tmdbCache = MutableStateFlow(emptyMap<String, Map<String, MetadataField>>())
     private val images = LruCache<String, Bitmap>(64)
-    private val pending = MutableStateFlow<PlaybackRequest?>(null)
-    val lastHandoff = pending.asStateFlow()
+    /** Set by the visible activity, which owns player launching and results of external players. */
+    @Volatile var launcher: PlaybackHandoff? = null
 
     val view: StateFlow<LibraryView> = combine(central.index, tmdbCache, metadata.sessions) { records, tmdb, sessions ->
         build(records, tmdb, sessions)
     }.flowOn(Dispatchers.Default).stateIn(scope, SharingStarted.Eagerly, LibraryView(Library.EMPTY, UserData()))
 
-    /** Temporary handoff until the built-in player exists: the request is kept and reported as not started. */
     val handoff = object : PlaybackHandoff {
         override suspend fun hand(request: PlaybackRequest): PlaybackHandoffResult {
-            pending.value = request
-            return if (!request.location.availableHere) PlaybackHandoffResult.SOURCE_NOT_AVAILABLE
-            else PlaybackHandoffResult.PLAYER_NOT_AVAILABLE
+            if (!request.location.availableHere) return PlaybackHandoffResult.SOURCE_NOT_AVAILABLE
+            return launcher?.hand(request) ?: PlaybackHandoffResult.PLAYER_NOT_AVAILABLE
         }
     }
 

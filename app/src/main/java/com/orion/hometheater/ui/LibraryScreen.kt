@@ -135,13 +135,13 @@ internal fun LibraryScreen(store: LibraryStore, kind: WorkKind, onBack: () -> Un
 
     fun saved(result: Boolean) = UiMessage(if (result) R.string.library_saved else R.string.library_conflict)
 
-    fun play(work: Work, unitId: String, version: MediaVersion, location: MediaLocation, title: String) = operation {
+    fun play(work: Work, unitId: String, version: MediaVersion, location: MediaLocation, title: String, choose: Boolean) = operation {
         val resume = view.resume(unitId)?.takeIf { it.versionId == null || it.versionId == version.id }
         val request = PlaybackRequest(work.id, unitId, version.id, location, title, version.edition, version.technical,
-            resume?.positionMs)
+            resume?.positionMs, choose)
         when (store.handoff.hand(request)) {
             PlaybackHandoffResult.STARTED -> null
-            PlaybackHandoffResult.PLAYER_NOT_AVAILABLE -> UiMessage(R.string.library_player_pending, location.name)
+            PlaybackHandoffResult.PLAYER_NOT_AVAILABLE -> UiMessage(R.string.library_player_unavailable, location.name)
             PlaybackHandoffResult.SOURCE_NOT_AVAILABLE -> UiMessage(R.string.library_source_elsewhere, location.name)
         }
     }
@@ -298,7 +298,7 @@ internal fun LibraryScreen(store: LibraryStore, kind: WorkKind, onBack: () -> Un
                             onFranchise = { open(Route.Franchise(it)) },
                             onEdit = { open(Route.EditMetadata(it)) },
                             onEpisode = { open(Route.EpisodeDetail(it.id), it.id) },
-                            onPlay = { version, location -> play(work, work.id, version, location, work.details.title) })
+                            onPlay = { version, location, choose -> play(work, work.id, version, location, work.details.title, choose) })
                     }
                     is Route.EpisodeDetail -> {
                         val episode = library.episodes[route.episodeId]
@@ -307,9 +307,9 @@ internal fun LibraryScreen(store: LibraryStore, kind: WorkKind, onBack: () -> Un
                         else episodeDetail(store, view, series, episode, busy,
                             onWatched = { watched -> operation { saved(store.setWatched(listOf(episode.id), watched)) } },
                             onEdit = { open(Route.EditMetadata(it)) },
-                            onPlay = { version, location ->
+                            onPlay = { version, location, choose ->
                                 play(series, episode.id, version, location, series.details.title + " · " +
-                                    (episode.title ?: location.name))
+                                    (episode.title ?: location.name), choose)
                             })
                     }
                     is Route.AddToCollection -> {
@@ -507,7 +507,7 @@ private fun LazyListScope.workDetail(
     onFranchise: (String) -> Unit,
     onEdit: (String) -> Unit,
     onEpisode: (Episode) -> Unit,
-    onPlay: (MediaVersion, MediaLocation) -> Unit,
+    onPlay: (MediaVersion, MediaLocation, Boolean) -> Unit,
 ) {
     val details = work.details
     item {
@@ -585,7 +585,7 @@ private fun LazyListScope.episodeDetail(
     busy: Boolean,
     onWatched: (Boolean) -> Unit,
     onEdit: (String) -> Unit,
-    onPlay: (MediaVersion, MediaLocation) -> Unit,
+    onPlay: (MediaVersion, MediaLocation, Boolean) -> Unit,
 ) {
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -614,7 +614,7 @@ private fun LazyListScope.versions(
     versions: List<MediaVersion>,
     busy: Boolean,
     onEdit: (String) -> Unit,
-    onPlay: (MediaVersion, MediaLocation) -> Unit,
+    onPlay: (MediaVersion, MediaLocation, Boolean) -> Unit,
 ) {
     item {
         Text(stringResource(R.string.library_versions, versions.size), style = MaterialTheme.typography.titleLarge)
@@ -626,9 +626,15 @@ private fun LazyListScope.versions(
             technicalLines(version.technical).forEach { Text(it) }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(version.locations, key = { it.entryId }) { location ->
-                    Button(enabled = !busy, onClick = { onPlay(version, location) }) {
+                    Button(enabled = !busy, onClick = { onPlay(version, location, false) }) {
                         Text(if (version.locations.size == 1) stringResource(R.string.library_play_version)
                             else stringResource(R.string.library_play_copy, location.name))
+                    }
+                }
+                items(version.locations, key = { "with-" + it.entryId }) { location ->
+                    Button(enabled = !busy, onClick = { onPlay(version, location, true) }) {
+                        Text(if (version.locations.size == 1) stringResource(R.string.library_play_with)
+                            else stringResource(R.string.library_play_copy_with, location.name))
                     }
                 }
                 item {
@@ -667,10 +673,12 @@ private fun technicalLines(info: MediaTechnical): List<String> {
     }
     if (info.audioLabels.isNotEmpty()) lines += stringResource(R.string.library_tech_audio_labels,
         info.audioLabels.sortedBy { it.ordinal }.joinToString(", ") { it.label() })
+    val unknownShort = stringResource(R.string.library_tech_unknown_short)
+    val forcedLabel = stringResource(R.string.library_tech_forced)
     if (info.subtitleTracks.isNotEmpty()) lines += stringResource(R.string.library_tech_subtitles,
         info.subtitleTracks.joinToString(", ") { track ->
-            listOfNotNull(track.language?.let(::languageName) ?: stringResource(R.string.library_tech_unknown_short),
-                track.format, if (track.forced) stringResource(R.string.library_tech_forced) else null).joinToString(" ")
+            listOfNotNull(track.language?.let(::languageName) ?: unknownShort,
+                track.format, if (track.forced) forcedLabel else null).joinToString(" ")
         })
     lines += stringResource(R.string.library_tech_origin, info.origins.sortedBy { it.ordinal }
         .map { stringResource(it.title()) }.joinToString(", "))

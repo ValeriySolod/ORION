@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <provider
+            android:name="com.orion.playback.android.SharedMediaProvider"
+            android:authorities="${applicationId}.media"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- BD-J: libbluray with the bundled JVM, started only for a BD-J disc menu and ended with it. -->
+        <service
+            android:name="com.orion.playback.bluray.BdjService"
+            android:exported="false"
+            android:process=":bdj" />
+    </application>
+
+</manifest>

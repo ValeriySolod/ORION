@@ -45,6 +45,8 @@ internal fun OrionHomeScreen(
     storage: @Composable (() -> Unit) -> Unit,
     metadata: @Composable (() -> Unit) -> Unit,
     library: @Composable (WorkKind, () -> Unit) -> Unit,
+    watching: @Composable (() -> Unit) -> Unit,
+    playbackSettings: @Composable (() -> Unit) -> Unit,
 ) {
     var showingLibrary by rememberSaveable { mutableStateOf<String?>(null) }
     WorkKind.entries.firstOrNull { it.name == showingLibrary }?.let { kind ->
@@ -55,6 +57,16 @@ internal fun OrionHomeScreen(
     var showingSources by rememberSaveable { mutableStateOf(false) }
     var showingStorage by rememberSaveable { mutableStateOf(false) }
     var showingMetadata by rememberSaveable { mutableStateOf(false) }
+    var showingWatching by rememberSaveable { mutableStateOf(false) }
+    var showingPlayback by rememberSaveable { mutableStateOf(false) }
+    if (showingWatching) {
+        watching { showingWatching = false }
+        return
+    }
+    if (showingPlayback) {
+        playbackSettings { showingPlayback = false }
+        return
+    }
     if (showingMetadata) {
         metadata { showingMetadata = false }
         return
@@ -124,6 +136,12 @@ internal fun OrionHomeScreen(
                         Button(onClick = { onLaunchApp(app) }) { Text(app.label) }
                     }
                 } else {
+                    item {
+                        Button(onClick = {
+                            onClearError()
+                            showingWatching = true
+                        }) { Text(stringResource(R.string.watching_title)) }
+                    }
                     items(WorkKind.entries, key = { it.name }) { kind ->
                         Button(onClick = {
                             onClearError()
@@ -147,6 +165,12 @@ internal fun OrionHomeScreen(
                             onClearError()
                             showingStorage = true
                         }) { Text(stringResource(R.string.storage_title)) }
+                    }
+                    item {
+                        Button(onClick = {
+                            onClearError()
+                            showingPlayback = true
+                        }) { Text(stringResource(R.string.settings_playback_title)) }
                     }
                     item {
                         Button(onClick = { showingMetadata = true }) {

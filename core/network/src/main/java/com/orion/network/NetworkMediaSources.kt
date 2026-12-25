@@ -86,6 +86,19 @@ class NetworkMediaSources(private val hasNetwork: () -> Boolean) {
                     }
                 }
             }.flowOn(Dispatchers.IO)
+
+            override suspend fun openReader(path: MediaPath): MediaReader = withContext(Dispatchers.IO) {
+                val reader = networkCall { backend.openReader(full(path)) }
+                object : MediaReader {
+                    override val length get() = reader.length
+                    override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                        require(position >= 0 && offset >= 0 && length >= 0 && offset + length <= buffer.size)
+                        if (length == 0) return 0
+                        return networkCall { reader.read(position, buffer, offset, length) }
+                    }
+                    override fun close() = reader.close()
+                }
+            }
         }
     }
 
@@ -144,6 +157,7 @@ internal interface Backend {
     fun list(path: MediaPath): List<MediaEntry>
     fun metadata(path: MediaPath): MediaEntry
     suspend fun read(path: MediaPath, consume: suspend (ReadAt) -> Unit)
+    fun openReader(path: MediaPath): MediaReader
 }
 
 internal class SmbBackend(
@@ -194,9 +208,48 @@ internal class SmbBackend(
             }
         }
 
+    /** Keeps the connection, session, share and file handle open until the reader is closed. */
+    override fun openReader(path: MediaPath): MediaReader {
+        val opened = ArrayList<AutoCloseable>(5)
+        fun closeAll() {
+            opened.asReversed().forEach { runCatching { it.close() } }
+            opened.clear()
+        }
+        try {
+            val client = SMBClient(config).also { opened += it }
+            val connection = client.connect(settings.host).also { opened += it }
+            val password = credentials?.password?.toCharArray()
+            val session = try {
+                val auth = if (credentials == null) AuthenticationContext.anonymous()
+                else AuthenticationContext(credentials.user, password, credentials.domain)
+                connection.authenticate(auth)
+            } finally {
+                password?.fill('\u0000')
+            }
+            opened += session
+            val share = session.connectShare(settings.share).also { opened += it }
+            if (share !is DiskShare) throw FileNotFoundException()
+            val file = share.openFile(wirePath(path), setOf(GENERIC_READ), null, SMB2ShareAccess.ALL,
+                FILE_OPEN, setOf(FILE_NON_DIRECTORY_FILE)).also { opened += it }
+            val size = file.fileInformation.standardInformation.endOfFile
+            return object : MediaReader {
+                override val length: Long = size
+                override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                    if (position >= size) return -1
+                    val count = file.read(buffer, position, offset, length)
+                    return if (count <= 0) -1 else count
+                }
+                override fun close() = closeAll()
+            }
+        } catch (error: Exception) {
+            closeAll()
+            throw error
+        }
+    }
+
     private fun wirePath(path: MediaPath) = path.segments.joinToString("\\")
 
-    private companion object {
+    internal companion object {
         val config = SmbConfig.builder()
             .withDialects(SMB_2_0_2, SMB_2_1, SMB_3_0, SMB_3_0_2, SMB_3_1_1)
             .withMultiProtocolNegotiate(false)
@@ -233,5 +286,20 @@ private class NfsBackend(private val settings: SourceSettings) : Backend {
         val file = file(path)
         if (!file.isFile) throw FileNotFoundException()
         consume { bytes, position, length -> file.read(position, length, bytes, 0).bytesRead }
+    }
+
+    override fun openReader(path: MediaPath): MediaReader {
+        val file = file(path)
+        if (!file.isFile) throw FileNotFoundException()
+        val size = file.lengthEx()
+        return object : MediaReader {
+            override val length: Long = size
+            override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+                if (position >= size) return -1
+                val count = file.read(position, length, buffer, offset).bytesRead
+                return if (count <= 0) -1 else count
+            }
+            override fun close() = Unit
+        }
     }
 }

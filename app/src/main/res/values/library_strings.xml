@@ -48,7 +48,10 @@
     <string name="library_play_copy">Play %1$s</string>
     <string name="library_identical_copies">These files have identical content.</string>
     <string name="library_other_device">on another device</string>
-    <string name="library_player_pending">Selected file: %1$s. The built-in player is not available yet.</string>
+    <string name="library_player_unavailable">The player could not be started for %1$s.</string>
+    <string name="library_play_with">Play with…</string>
+    <string name="library_play_copy_with">Play %1$s with…</string>
+    <string name="library_source_elsewhere_short">This file is stored on a source of another device.</string>
     <string name="library_source_elsewhere">%1$s is stored on a source of another device and cannot be opened here.</string>
     <string name="library_franchises">Franchises</string>
     <string name="library_franchise_auto">Collection formed automatically from metadata.</string>
